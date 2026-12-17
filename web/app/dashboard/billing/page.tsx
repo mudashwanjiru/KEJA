@@ -39,6 +39,7 @@ export default function BillingPage() {
   const [paymentStatus, setPaymentStatus] = useState<'idle' | 'pending' | 'paid' | 'failed'>('idle')
   const [startingPayment, setStartingPayment] = useState(false)
   const [checkingPayment, setCheckingPayment] = useState(false)
+  const [showMpesaCancellationInstructions, setShowMpesaCancellationInstructions] = useState(false)
   const [message, setMessage] = useState('')
   const [hasError, setHasError] = useState(false)
 
@@ -96,35 +97,32 @@ export default function BillingPage() {
     setHasError(false)
 
     try {
-      for (let attempt = 0; attempt < 30; attempt += 1) {
-        const response = await fetch(`/api/payments/${gateway}/status?id=${encodeURIComponent(id)}`, {
-          headers: { Authorization: `Bearer ${accessToken}` },
-          cache: 'no-store',
-        })
-        const result = await response.json() as PaymentStatusResponse
+      const response = await fetch(`/api/payments/${gateway}/status?id=${encodeURIComponent(id)}`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: 'no-store',
+      })
+      const result = await response.json() as PaymentStatusResponse
 
-        if (!response.ok) throw new Error(result.error || 'Could not check payment status.')
-        if (result.status === 'paid') {
-          setPaymentStatus('paid')
-          setMessage('Payment confirmed. Your subscription is active.')
-          const expiry = await getSubscriptionExpiry(userId)
-          setActiveUntil(expiry)
-          setHasActiveSubscription(expiry !== null && new Date(expiry).getTime() > Date.now())
-          return
-        }
-        if (result.status === 'failed') {
-          setPaymentStatus('failed')
-          setMessage(gateway === 'mpesa'
-            ? 'M-Pesa did not complete the payment. Check your phone and try again.'
-            : 'Pesapal did not complete the payment. You can try checkout again.')
-          setHasError(true)
-          return
-        }
-
-        await new Promise((resolve) => setTimeout(resolve, 2000))
+      if (!response.ok) throw new Error(result.error || 'Could not check payment status.')
+      if (result.status === 'paid') {
+        setPaymentStatus('paid')
+        setMessage('Payment confirmed. Your subscription is active.')
+        const expiry = await getSubscriptionExpiry(userId)
+        setActiveUntil(expiry)
+        setHasActiveSubscription(expiry !== null && new Date(expiry).getTime() > Date.now())
+        return
+      }
+      if (result.status === 'failed') {
+        setPaymentStatus('failed')
+        setMessage(gateway === 'mpesa'
+          ? 'M-Pesa reported that this request failed. Check your phone, then send another prompt if you still need to pay.'
+          : 'Pesapal did not complete the payment. You can try checkout again.')
+        setHasError(true)
+        return
       }
 
-      setMessage('Still waiting for confirmation. Use Check payment status to try again.')
+      setPaymentStatus('pending')
+      setMessage(result.message || 'Payment is still being confirmed. Check your phone, then check the status again shortly.')
     } catch (error) {
       setMessage(getErrorMessage(error))
       setHasError(true)
@@ -132,6 +130,16 @@ export default function BillingPage() {
       setCheckingPayment(false)
     }
   }, [accessToken, userId, paymentGateway])
+
+  useEffect(() => {
+    if (!paymentId || paymentStatus !== 'pending' || !accessToken) return
+
+    const interval = window.setInterval(() => {
+      void checkPayment(paymentId, paymentGateway)
+    }, 5000)
+
+    return () => window.clearInterval(interval)
+  }, [accessToken, checkPayment, paymentGateway, paymentId, paymentStatus])
 
   useEffect(() => {
     if (!accessToken || !userId || typeof window === 'undefined') return
@@ -158,7 +166,7 @@ export default function BillingPage() {
         const response = await fetch('/api/payments/pesapal/start', {
           method: 'POST',
           headers: {
-            Authorization: `******`,
+            Authorization: `Bearer ${accessToken}`,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({ email: checkoutEmail }),
@@ -316,18 +324,53 @@ export default function BillingPage() {
               >
                 {startingPayment
                   ? paymentGateway === 'mpesa' ? 'Starting M-Pesa...' : 'Opening secure checkout...'
-                  : paymentGateway === 'mpesa' ? 'Pay with M-Pesa' : 'Continue to card / bank checkout'}
+                  : paymentGateway === 'mpesa'
+                    ? paymentStatus === 'failed' ? 'Send another M-Pesa prompt' : 'Pay with M-Pesa'
+                    : paymentStatus === 'failed' ? 'Try card / bank checkout again' : 'Continue to card / bank checkout'}
               </button>
             </form>
 
             {paymentId && paymentStatus === 'pending' && !checkingPayment && (
-              <button
-                type="button"
-                onClick={() => void checkPayment(paymentId)}
-                className="mt-4 text-sm font-semibold text-blue-700 underline"
-              >
-                Check payment status
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => void checkPayment(paymentId)}
+                  className="mt-4 text-sm font-semibold text-blue-700 underline"
+                >
+                  Check payment status
+                </button>
+                {paymentGateway === 'mpesa' && (
+                  <div className="mt-3">
+                    <button
+                      type="button"
+                      aria-expanded={showMpesaCancellationInstructions}
+                      aria-controls="mpesa-cancellation-instructions"
+                      onClick={() => setShowMpesaCancellationInstructions((shown) => !shown)}
+                      className="text-sm font-semibold text-slate-700 underline"
+                    >
+                      {showMpesaCancellationInstructions ? 'Hide cancellation steps' : 'How to cancel the prompt'}
+                    </button>
+                    {showMpesaCancellationInstructions && (
+                      <div
+                        id="mpesa-cancellation-instructions"
+                        role="note"
+                        className="mt-2 rounded-md bg-amber-50 p-3 text-sm text-amber-950"
+                      >
+                        <p>
+                          Cancel or reject the prompt on your phone; this site cannot cancel it remotely. Afterward, check the result here. The request stays pending until M-Pesa confirms the cancellation. If you already entered your PIN, check the status before trying again.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => void checkPayment(paymentId, 'mpesa')}
+                          className="mt-3 font-semibold underline"
+                        >
+                          I cancelled it on my phone — check result
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
             )}
           </div>
         )}

@@ -54,6 +54,11 @@ Run these migrations in order in the Supabase SQL Editor:
 30. `supabase/migrations/20261111000200_public_post_media.sql`
 31. `supabase/migrations/20261111000300_pesapal_subscription_payments.sql`
 32. `supabase/migrations/20261119000000_residential_subscription_visibility.sql`
+33. `supabase/migrations/20261216000000_admin_mfa_and_audit.sql`
+34. `supabase/migrations/20261217000000_admin_platform_monitoring.sql`
+35. `supabase/migrations/20261217000100_admin_service_health.sql`
+36. `supabase/migrations/20261217000200_full_platform_observability.sql`
+37. `supabase/migrations/20261217000300_admin_alert_attempt_tracking.sql`
 
 If the app reports that a database column or function is missing, the Supabase project has not been upgraded to the app's schema. Apply any pending migrations above in order in the Supabase SQL Editor, then reload the app. Do not apply only the newest migration when earlier migrations are still pending.
 
@@ -115,6 +120,18 @@ KEJA_NOTIFICATION_CRON_SECRET=generate-at-least-32-random-characters
 
 WhatsApp delivery uses a Twilio-approved content template with one text variable (`{{1}}`); set its SID as `TWILIO_WHATSAPP_CONTENT_SID`. Schedule an authenticated `POST /api/notifications/dispatch` every few minutes with `Authorization: Bearer <KEJA_NOTIFICATION_CRON_SECRET>`. The dispatcher claims a small batch using row locks, retries transient failures up to five times, and stores provider IDs/error codes without exposing the queue to clients. Use Twilio test credentials or sandbox numbers before enabling real delivery. No provider credentials are committed to the repository.
 
+The admin monitoring page records each notification dispatcher run and warns about missing heartbeats, overdue deliveries, stuck work, and failed deliveries. Integration checks report whether required server settings are present; they do not make test payments or send test messages, and do not guarantee that an external provider is reachable.
+
+The full observability migration adds sampled API latency/error history, consent-based top-level page activity, Vercel function-invocation resource samples, provider check history, and operational alert history. Apply migrations 36 and 37 after the earlier admin migrations. Vercel Enterprise runs `/api/admin/monitoring/cron` every five minutes; configure these server-only Vercel environment variables:
+
+```dotenv
+CRON_SECRET=generate-at-least-32-random-characters
+KEJA_ADMIN_ALERT_WHATSAPP=+254...
+TWILIO_ADMIN_ALERT_CONTENT_SID=HX...
+```
+
+The alert destination must be eligible to receive WhatsApp messages from the configured Twilio sender. `TWILIO_ADMIN_ALERT_CONTENT_SID` must reference a Twilio-approved WhatsApp Content Template with two text variables (`{{1}}` for the alert title and `{{2}}` for its message). These alert settings are separate from the user-notification template. API successes are sampled at 10% and shown as estimates; errors and slow requests are recorded in full. Page categories are recorded only after analytics consent. Vercel memory, CPU, and uptime values are per-function samples, not fleet-wide utilization or whole-app uptime. Configure an independent uptime monitor as well, since it can detect when the scheduled health check itself stops running.
+
 ## Home Services Directory
 
 The home-services directory is available at `/services`. Customers can filter verified providers by county and service type, view a provider profile, and send a service request after signing in. Providers manage their profile and incoming requests at `/services/provider`; new profiles require administrator approval in `/admin/services` before public listing. Updating a verified profile returns it to pending review. Customer contact details are visible only to the customer and provider. MTAA does not guarantee service quality or set provider prices; customers and providers agree on scope and payment directly.
@@ -135,7 +152,15 @@ The beyond-rentals migration expands the provider directory with construction, a
 
 Owners can link a tenant's MTAA account ID to an active tenancy in `/landlord/management`. Linked tenants can access `/tenant` to view their tenancy and submit maintenance requests; only the tenant and property owner can view those requests. Review pending job, neighborhood place, and community notice submissions at `/admin/community`. MTAA does not collect rent or maintenance payments.
 
-Add trusted reviewer accounts to `public.stall_reviewers` using their Supabase Auth user ID:
+To grant platform administration, first register and confirm the account at `/dashboard`, then use the Supabase SQL Editor to assign its Auth user ID:
+
+```sql
+insert into public.platform_user_roles (user_id, role)
+values ('ADMIN_AUTH_USER_UUID', 'admin')
+on conflict (user_id, role) do nothing;
+```
+
+Administrators sign in at `/dashboard` and open the guarded workspace at `/admin`. The public client only permits users to add their own `tenant` role; it cannot grant administrator access. Commercial stall review is a separate permission. Add trusted reviewer accounts to `public.stall_reviewers` using their Supabase Auth user ID:
 
 ```sql
 insert into public.stall_reviewers (user_id)
@@ -214,3 +239,32 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+### Vercel project setup
+
+Import `mudashwanjiru/KEJA` in Vercel and set the project root directory to `web`. Keep the Next.js framework preset and default build settings. Connect the production branch only after the validation workflow passes.
+
+Configure these values in Vercel Project Settings → Environment Variables:
+
+| Variable | Scope | Notes |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Production and Preview | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Production and Preview | Supabase publishable/anon key; never use the service-role key here |
+| `KEJA_CANONICAL_SITE_URL` | Production | `https://cribwave.com` |
+| `APP_BASE_URL` | Production | `https://cribwave.com`; payment callbacks depend on it |
+| `SUPABASE_SERVICE_ROLE_KEY` | Production | Secret; server-side only |
+| `MPESA_*` and `PESAPAL_*` | Preview: sandbox; Production: only after acceptance tests | Use the exact server-only variables documented in Subscription Payment Server Configuration. Set `MPESA_PARTY_B` to the actual PayBill/Till party number and match the transaction type. |
+| `TWILIO_*` and `KEJA_NOTIFICATION_CRON_SECRET` | Optional | Required only to enable SMS/WhatsApp notifications; never expose as `NEXT_PUBLIC_*`. |
+| `NEXT_PUBLIC_GA_MEASUREMENT_ID` | Optional | Leave unset to keep analytics disabled. |
+
+Set Supabase Auth’s Site URL to `https://cribwave.com` and allow the deployed `/dashboard` redirect URL. Add `cribwave.com` in Vercel Project Settings → Domains, then follow the DNS records Vercel shows for that project. Do not copy guessed DNS targets or enable live payment credentials before the sandbox callback, duplicate, cancellation, and amount-mismatch checks pass.
+
+## Marketplace Launch Readiness
+
+The homepage focuses on homes, business spaces, and local services. Search can sort and paginate real approved/verified results and displays their uploaded photos when available. It does not seed sample listings; add authentic, owner-authorized listings and media through the posting and review workflows.
+
+The canonical origin defaults to `https://cribwave.com`. Set `KEJA_CANONICAL_SITE_URL` only to override it for another deployment. It is used for metadata, `robots.txt`, and the public `sitemap.xml`; payment callbacks still require the separate server-only `APP_BASE_URL`. Supabase Auth email redirect allow-lists should include the deployed `/dashboard` path so sign-in can return users to the posting flow they started.
+
+The `robots.txt` and sitemap routes are implemented. The sitemap lists public browse routes; dynamic listing pages are not yet enumerated. Before production, supply the canonical origin and confirm crawl/indexing preferences for search-result pages.
+
+Google Analytics is optional and disabled until a visitor opts in. To enable it, configure `NEXT_PUBLIC_GA_MEASUREMENT_ID` with the property's measurement ID. The integration sends page paths without query strings and disables ad signals. Before launch, complete the draft `/privacy` and `/terms` pages with the registered operator, monitored contact, retention/deletion process, and legally reviewed terms. Do not treat the drafts as legal advice or publish them as final policy.

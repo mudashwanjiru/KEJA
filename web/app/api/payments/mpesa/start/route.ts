@@ -1,13 +1,15 @@
 import { createSupabaseAdmin } from '@/lib/supabaseAdmin'
 import { initiateStkPush, normalizeKenyanPhone } from '@/lib/mpesa'
 import { SUBSCRIPTION_PRICE_KES } from '@/lib/subscription'
+import { withApiMonitoring } from '@/lib/adminMonitoring'
+
 
 function getBearerToken(request: Request): string | null {
   const authorization = request.headers.get('authorization')
   return authorization?.startsWith('Bearer ') ? authorization.slice(7) : null
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const token = getBearerToken(request)
   if (!token) return Response.json({ error: 'Sign in to subscribe.' }, { status: 401 })
 
@@ -69,7 +71,7 @@ export async function POST(request: Request) {
     if (pendingError) throw pendingError
     if (pendingPayment) {
       return Response.json({
-        error: 'A payment request is already pending. Wait for its result before retrying.',
+        error: 'A payment request is already pending. Check its status before trying again.',
         paymentId: pendingPayment.request_id,
       }, { status: 409 })
     }
@@ -142,3 +144,5 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Could not start the subscription payment.' }, { status: 500 })
   }
 }
+
+export const POST = withApiMonitoring('/api/payments/mpesa/start', 'POST', postHandler)

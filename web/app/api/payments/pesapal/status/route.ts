@@ -1,9 +1,11 @@
 import { refreshPesapalSubscriptionPayment } from '@/lib/pesapalSubscription'
 import { createSupabaseAdmin } from '@/lib/supabaseAdmin'
+import { withApiMonitoring } from '@/lib/adminMonitoring'
+
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
-export async function GET(request: Request) {
+async function getHandler(request: Request) {
   const authorization = request.headers.get('authorization')
   const token = authorization?.startsWith('Bearer ') ? authorization.slice(7) : null
   const paymentId = new URL(request.url).searchParams.get('id')
@@ -30,3 +32,5 @@ export async function GET(request: Request) {
     return Response.json({ error: 'Could not verify payment status with Pesapal.' }, { status: 502 })
   }
 }
+
+export const GET = withApiMonitoring('/api/payments/pesapal/status', 'GET', getHandler)

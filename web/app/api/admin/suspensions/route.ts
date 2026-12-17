@@ -1,4 +1,6 @@
 import { createSupabaseAdmin } from '@/lib/supabaseAdmin'
+import { withApiMonitoring } from '@/lib/adminMonitoring'
+
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -9,7 +11,7 @@ interface SuspensionRequest {
   durationHours?: unknown
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const authorization = request.headers.get('authorization')
   const token = authorization?.startsWith('Bearer ') ? authorization.slice(7) : null
   if (!token) return Response.json({ error: 'Administrator sign-in required.' }, { status: 401 })
@@ -102,3 +104,5 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Could not update the account suspension.' }, { status: 500 })
   }
 }
+
+export const POST = withApiMonitoring('/api/admin/suspensions', 'POST', postHandler)

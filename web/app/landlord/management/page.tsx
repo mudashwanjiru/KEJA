@@ -121,9 +121,25 @@ export default function PropertyManagementPage() {
 
   async function createTenancy(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!userId || !selectedProperty) return
+    if (!userId) {
+      setMessage('Sign in again to save a tenancy.')
+      setHasError(true)
+      return
+    }
+    if (!selectedProperty) {
+      setMessage('Select one of your rental properties before saving the tenancy.')
+      setHasError(true)
+      return
+    }
+    const linkedTenantId = tenantUserId.trim()
+    if (linkedTenantId && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(linkedTenantId)) {
+      setMessage('The tenant account ID must be the UUID from their MTAA account. Leave it blank if you do not have their UUID.')
+      setHasError(true)
+      return
+    }
     setSaving(true)
     setMessage('')
+    setHasError(false)
     try {
       const { error } = await supabase.from('rental_tenancies').insert({
         property_id: selectedProperty,
@@ -133,7 +149,7 @@ export default function PropertyManagementPage() {
         start_date: startDate,
         monthly_rent: Number(monthlyRent),
         rent_due_day: Number(dueDay),
-        tenant_user_id: tenantUserId.trim() || null,
+        tenant_user_id: linkedTenantId || null,
       })
       if (error) throw error
       setTenantName('')
@@ -229,13 +245,14 @@ export default function PropertyManagementPage() {
       <div className="grid items-start gap-6 lg:grid-cols-[0.8fr_1.2fr]">
         <form onSubmit={(event) => void createTenancy(event)} className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="text-lg font-bold">Add tenancy</h2>
-          <label className="block text-sm font-medium">Property<select required value={selectedProperty} onChange={(event) => setSelectedProperty(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2"><option value="">Select an owned property</option>{properties.map((property) => <option key={property.id} value={property.id}>{property.title}</option>)}</select></label>
+          <label className="block text-sm font-medium">Property<select value={selectedProperty} onChange={(event) => setSelectedProperty(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2"><option value="">Select an owned property</option>{properties.map((property) => <option key={property.id} value={property.id}>{property.title}</option>)}</select></label>
+          {properties.length === 0 && <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">No properties for rent are linked to your owner account yet. Add a property with listing type “For rent / lease” in the <Link href="/landlord" className="font-semibold underline">owner workspace</Link> first. Sale and short-stay listings can’t be used for rent records.</p>}
           <label className="block text-sm font-medium">Tenant name<input required minLength={2} maxLength={120} value={tenantName} onChange={(event) => setTenantName(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label>
           <label className="block text-sm font-medium">Tenant phone<input required type="tel" minLength={7} maxLength={32} value={tenantPhone} onChange={(event) => setTenantPhone(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label>
-          <label className="block text-sm font-medium">Tenant MTAA account user ID (optional)<input value={tenantUserId} onChange={(event) => setTenantUserId(event.target.value)} placeholder="Link an existing signed-in account" className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /><span className="mt-1 block text-xs text-slate-500">The tenant can submit maintenance requests from their account after you link them. Only link an account with the tenant’s consent.</span></label>
+          <label className="block text-sm font-medium">Tenant MTAA account UUID (optional)<input value={tenantUserId} onChange={(event) => setTenantUserId(event.target.value)} placeholder="e.g. 123e4567-e89b-12d3-a456-426614174000" className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /><span className="mt-1 block text-xs text-slate-500">Use the tenant’s UUID from their MTAA account, not a phone number or short numeric ID. Leave blank to skip linking. Only link an account with the tenant’s consent.</span></label>
           <label className="block text-sm font-medium">Start date<input required type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label>
           <div className="grid grid-cols-2 gap-3"><label className="text-sm font-medium">Monthly rent (KES)<input required type="number" min="1" value={monthlyRent} onChange={(event) => setMonthlyRent(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label><label className="text-sm font-medium">Due day<input required type="number" min="1" max="28" value={dueDay} onChange={(event) => setDueDay(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label></div>
-          <button disabled={saving || properties.length === 0} className="w-full rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white disabled:opacity-50">Save tenancy</button>
+          <button disabled={saving} className="w-full rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white disabled:opacity-50">{saving ? 'Saving tenancy…' : 'Save tenancy'}</button>
         </form>
         <section className="space-y-4">
           <form onSubmit={(event) => void createRentRecord(event)} className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">

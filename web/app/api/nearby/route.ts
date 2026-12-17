@@ -1,4 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
+import { withApiMonitoring } from '@/lib/adminMonitoring'
+
 
 type ServiceCategory =
   | 'hospital'
@@ -84,7 +86,7 @@ function distanceMeters(fromLat: number, fromLon: number, toLat: number, toLon: 
   return Math.round(6_371_000 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine)))
 }
 
-export async function GET(request: Request) {
+async function getHandler(request: Request) {
   const params = new URL(request.url).searchParams
   const propertyId = params.get('propertyId')
   const radius = Number(params.get('radius') ?? '2000')
@@ -152,3 +154,5 @@ export async function GET(request: Request) {
     return Response.json({ error: 'Nearby-place data could not be loaded right now.' }, { status: 502 })
   }
 }
+
+export const GET = withApiMonitoring('/api/nearby', 'GET', getHandler)

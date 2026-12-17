@@ -1,10 +1,12 @@
 import { createClient } from '@supabase/supabase-js'
 import { createSupabaseAdmin } from '@/lib/supabaseAdmin'
 import { TwilioApiError, twilioVerifyRequest } from '@/lib/twilio'
+import { withApiMonitoring } from '@/lib/adminMonitoring'
+
 
 const KENYAN_MOBILE_E164 = /^\+254[17]\d{8}$/
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const authorization = request.headers.get('authorization')
   const token = authorization?.startsWith('Bearer ') ? authorization.slice(7) : null
   if (!token) return Response.json({ error: 'Sign in to verify your phone number.' }, { status: 401 })
@@ -54,3 +56,5 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Could not start phone verification right now.' }, { status: 500 })
   }
 }
+
+export const POST = withApiMonitoring('/api/notifications/verify/start', 'POST', postHandler)

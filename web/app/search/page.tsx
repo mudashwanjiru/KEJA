@@ -20,6 +20,22 @@ interface SearchResult {
   href: string
   category: string
   price: string | null
+  priceAmount: number | null
+  trustLabel: string
+  imageUrl?: string
+}
+
+type SortOrder = 'relevance' | 'price-asc' | 'price-desc'
+const RESULTS_PER_PAGE = 18
+
+async function getSignedImageUrls(bucket: string, paths: string[]): Promise<Map<string, string>> {
+  const uniquePaths = [...new Set(paths)]
+  if (!uniquePaths.length) return new Map()
+  const { data, error } = await supabase.storage.from(bucket).createSignedUrls(uniquePaths, 300)
+  if (error) throw error
+  return new Map((data ?? []).flatMap((item) => (
+    item.path && item.signedUrl ? [[item.path, item.signedUrl] as const] : []
+  )))
 }
 
 const DEPARTMENTS: Array<{ value: DepartmentFilter; label: string }> = [
@@ -40,6 +56,8 @@ function SearchContent() {
   const [results, setResults] = useState<SearchResult[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [sortOrder, setSortOrder] = useState<SortOrder>('relevance')
+  const [page, setPage] = useState(1)
 
   useEffect(() => {
     let active = true
@@ -55,13 +73,13 @@ function SearchContent() {
       try {
         const pattern = `%${term}%`
         let propertyQuery = supabase.from('rental_properties')
-          .select('id,title,description,property_type,listing_type,monthly_rent,sale_price,nightly_price,location_label,county,town,ward,bedrooms,listing_status,verification_status')
+          .select('id,title,description,property_type,listing_type,monthly_rent,sale_price,nightly_price,location_label,county,town,ward,bedrooms,listing_status,verification_status,rental_property_media(storage_path,media_type,position)')
           .eq('verification_status', 'verified')
           .in('listing_status', ['available', 'available_soon', 'occupied'])
           .or(`title.ilike.${pattern},description.ilike.${pattern},location_label.ilike.${pattern},town.ilike.${pattern},ward.ilike.${pattern},county.ilike.${pattern}`)
           .limit(40)
         let spaceQuery = supabase.from('stalls')
-          .select('id,stall_number,monthly_rent,status,location_label,county,town,ward,category,description')
+          .select('id,stall_number,monthly_rent,status,location_label,county,town,ward,category,description,stall_media(storage_path,media_type,position)')
           .eq('status', 'vacant')
           .or(`stall_number.ilike.${pattern},location_label.ilike.${pattern},town.ilike.${pattern},ward.ilike.${pattern},county.ilike.${pattern},category.ilike.${pattern},description.ilike.${pattern}`)
           .limit(40)
@@ -98,6 +116,35 @@ function SearchContent() {
         ])
         const queryError = properties.error ?? spaces.error ?? services.error ?? jobs.error ?? directory.error
         if (queryError) throw queryError
+        const providerIds = (services.data ?? []).map((service) => service.id)
+        const { data: providerMedia, error: providerMediaError } = providerIds.length
+          ? await supabase.from('public_post_media')
+            .select('provider_id,storage_path,media_type,position')
+            .in('provider_id', providerIds)
+            .eq('media_type', 'image')
+            .order('position')
+          : { data: [], error: null }
+        if (providerMediaError) throw providerMediaError
+        const firstImagePath = (items: Array<{ storage_path: string; media_type: string; position: number }> | null | undefined) => (
+          [...(items ?? [])]
+            .filter((item) => item.media_type === 'image')
+            .sort((a, b) => a.position - b.position)[0]?.storage_path
+        )
+        const serviceImageById = new Map<string, string>()
+        for (const media of providerMedia ?? []) {
+          if (media.provider_id && !serviceImageById.has(media.provider_id)) {
+            serviceImageById.set(media.provider_id, media.storage_path)
+          }
+        }
+        const [propertyImageUrls, spaceImageUrls, serviceImageUrls] = await Promise.all([
+          getSignedImageUrls('rental-property-media', (properties.data ?? [])
+            .map((property) => firstImagePath(property.rental_property_media))
+            .filter((path): path is string => Boolean(path))),
+          getSignedImageUrls('commercial-stall-media', (spaces.data ?? [])
+            .map((space) => firstImagePath(space.stall_media))
+            .filter((path): path is string => Boolean(path))),
+          getSignedImageUrls('public-post-media', [...serviceImageById.values()]),
+        ])
 
         const propertyResults: SearchResult[] = (properties.data ?? []).map((property) => ({
           id: property.id,
@@ -107,6 +154,16 @@ function SearchContent() {
           location: [property.location_label, property.ward, property.town, property.county].filter(Boolean).join(', '),
           href: `/properties/${property.id}`,
           category: `${property.property_type} · ${property.listing_type.replace('_', ' ')} · ${property.listing_status === 'available' ? 'vacant' : property.listing_status.replaceAll('_', ' ')}`,
+          trustLabel: 'Verified property',
+          imageUrl: (() => {
+            const path = firstImagePath(property.rental_property_media)
+            return path ? propertyImageUrls.get(path) : undefined
+          })(),
+          priceAmount: property.listing_type === 'sale'
+            ? property.sale_price
+            : property.listing_type === 'short_stay'
+              ? property.nightly_price
+              : property.monthly_rent,
           price: property.listing_type === 'sale'
             ? property.sale_price === null ? null : `KSh ${Number(property.sale_price).toLocaleString('en-KE')}`
             : property.listing_type === 'short_stay'
@@ -121,6 +178,12 @@ function SearchContent() {
           location: [space.location_label, space.ward, space.town, space.county].filter(Boolean).join(', '),
           href: `/stalls/${space.id}`,
           category: space.category,
+          trustLabel: 'Approved space',
+          imageUrl: (() => {
+            const path = firstImagePath(space.stall_media)
+            return path ? spaceImageUrls.get(path) : undefined
+          })(),
+          priceAmount: Number(space.monthly_rent),
           price: `KSh ${Number(space.monthly_rent).toLocaleString('en-KE')} / month`,
         }))
         const serviceResults: SearchResult[] = (services.data ?? []).map((service) => ({
@@ -131,6 +194,12 @@ function SearchContent() {
           location: [service.town, service.county].filter(Boolean).join(', '),
           href: `/services/${service.id}`,
           category: getHomeServiceCategoryLabel(service.category),
+          trustLabel: 'Verified provider',
+          imageUrl: (() => {
+            const path = serviceImageById.get(service.id)
+            return path ? serviceImageUrls.get(path) : undefined
+          })(),
+          priceAmount: service.starting_price,
           price: service.starting_price === null
             ? null
             : `From KSh ${Number(service.starting_price).toLocaleString('en-KE')}`,
@@ -143,6 +212,8 @@ function SearchContent() {
           location: [job.town, job.county].filter(Boolean).join(', '),
           href: '/jobs',
           category: `${job.category.replaceAll('_', ' ')} · ${job.employment_type.replaceAll('_', ' ')}`,
+          trustLabel: 'Open position',
+          priceAmount: job.pay_min ?? job.pay_max,
           price: job.pay_min === null && job.pay_max === null
             ? null
             : job.pay_min === null
@@ -170,6 +241,8 @@ function SearchContent() {
           location: [listing.town, listing.county].filter(Boolean).join(', '),
           href: `/directory?department=${listing.department}&q=${encodeURIComponent(term)}`,
           category: `${departmentLabels[listing.department] ?? 'Local listing'} · ${listing.category}`,
+          trustLabel: 'Approved listing',
+          priceAmount: listing.price,
           price: listing.price === null
             ? null
             : `KSh ${Number(listing.price).toLocaleString('en-KE')}${listing.price_unit ? ` / ${listing.price_unit}` : ''}`,
@@ -194,11 +267,25 @@ function SearchContent() {
       : department === 'all' ? results : results.filter((result) => result.department === department),
     [department, results, searchText],
   )
+  const sortedResults = useMemo(() => {
+    if (sortOrder === 'relevance') return filteredResults
+    return [...filteredResults].sort((a, b) => {
+      if (a.priceAmount === null) return b.priceAmount === null ? 0 : 1
+      if (b.priceAmount === null) return -1
+      return sortOrder === 'price-asc'
+        ? a.priceAmount - b.priceAmount
+        : b.priceAmount - a.priceAmount
+    })
+  }, [filteredResults, sortOrder])
+  const pageCount = Math.max(1, Math.ceil(sortedResults.length / RESULTS_PER_PAGE))
+  const visiblePage = Math.min(page, pageCount)
+  const visibleResults = sortedResults.slice((visiblePage - 1) * RESULTS_PER_PAGE, visiblePage * RESULTS_PER_PAGE)
 
   function submitSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const formData = new FormData(event.currentTarget)
     const query = String(formData.get('q') ?? '').trim()
+    setPage(1)
     router.push(query ? `/search?q=${encodeURIComponent(query)}` : '/search')
   }
 
@@ -233,7 +320,7 @@ function SearchContent() {
       <section className="mx-auto max-w-7xl px-5 py-9 sm:py-12">
         <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
           <label className="text-sm font-semibold text-slate-700">Filter by county
-            <select value={county} onChange={(event) => setCounty(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 sm:max-w-sm">
+            <select value={county} onChange={(event) => { setCounty(event.target.value); setPage(1) }} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 sm:max-w-sm">
               <option value="">All counties</option>
               {KENYA_COUNTIES.map((name) => <option key={name}>{name}</option>)}
             </select>
@@ -243,10 +330,33 @@ function SearchContent() {
 
         <div className="mt-7 flex flex-wrap gap-2" aria-label="Filter results by department">
           {DEPARTMENTS.map((item) => (
-            <button key={item.value} type="button" aria-pressed={department === item.value} onClick={() => setDepartment(item.value)} className={`rounded-full px-4 py-2 text-sm font-bold transition ${department === item.value ? 'bg-emerald-800 text-white' : 'border border-slate-300 bg-white text-slate-700 hover:border-emerald-700'}`}>
+            <button key={item.value} type="button" aria-pressed={department === item.value} onClick={() => { setDepartment(item.value); setPage(1) }} className={`rounded-full px-4 py-2 text-sm font-bold transition ${department === item.value ? 'bg-emerald-800 text-white' : 'border border-slate-300 bg-white text-slate-700 hover:border-emerald-700'}`}>
               {item.label}{item.value === 'all' ? ` (${results.length})` : ` (${results.filter((result) => result.department === item.value).length})`}
             </button>
           ))}
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-slate-600" aria-live="polite">
+            {sortedResults.length > 0
+              ? `Showing ${(visiblePage - 1) * RESULTS_PER_PAGE + 1}–${Math.min(visiblePage * RESULTS_PER_PAGE, sortedResults.length)} of ${sortedResults.length} results`
+              : ''}
+          </p>
+          <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+            Sort
+            <select
+              value={sortOrder}
+              onChange={(event) => {
+                setSortOrder(event.target.value as SortOrder)
+                setPage(1)
+              }}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2"
+            >
+              <option value="relevance">Best match</option>
+              <option value="price-asc">Price: low to high</option>
+              <option value="price-desc">Price: high to low</option>
+            </select>
+          </label>
         </div>
 
         <div className="mt-6" aria-live="polite">
@@ -254,16 +364,34 @@ function SearchContent() {
             : loading ? <p className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-slate-600">Searching across MTAA…</p>
             : error ? <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-800">{error}</p>
               : filteredResults.length === 0 ? <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center"><h2 className="text-xl font-bold">No matching listings yet</h2><p className="mt-2 text-slate-600">Try a different search or county. New departments will join this search as MTAA grows.</p></div>
-                  : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{filteredResults.map((result) => (
-                    <article key={`${result.department}-${result.id}`} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                      <div className="flex items-start justify-between gap-3">                      <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold capitalize text-emerald-900">{result.department === 'property' ? 'Home & land' : result.department === 'space' ? 'Business space' : result.department === 'service' ? 'Service' : result.department === 'job' ? 'Job' : 'Everyday listing'}</span>{result.price && <span className="text-right text-sm font-bold text-emerald-900">{result.price}</span>}</div>
+                  : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visibleResults.map((result) => (
+              <article key={`${result.department}-${result.id}`} className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                {result.imageUrl && (
+                  <div className="-mx-5 -mt-5 mb-4 overflow-hidden bg-slate-100">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={result.imageUrl} alt={result.title} loading="lazy" className="aspect-[16/9] w-full object-cover" />
+                  </div>
+                )}
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold capitalize text-emerald-900">{result.department === 'property' ? 'Home & land' : result.department === 'space' ? 'Business space' : result.department === 'service' ? 'Service' : result.department === 'job' ? 'Job' : 'Everyday listing'}</span>
+                        {result.price && <span className="text-right text-sm font-bold text-emerald-900">{result.price}</span>}
+                      </div>
                       <h2 className="mt-4 text-xl font-bold">{result.title}</h2>
                       <p className="mt-1 text-sm font-semibold capitalize text-slate-600">{result.category}</p>
                       <p className="mt-3 line-clamp-3 text-sm leading-6 text-slate-600">{result.description}</p>
-                      <p className="mt-3 text-sm text-slate-500">{result.location || 'Kenya'}</p>
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm text-slate-500">{result.location || 'Kenya'}</p>
+                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{result.trustLabel}</span>
+                      </div>
                       <Link href={result.href} className="mt-5 inline-flex self-start rounded-lg bg-emerald-800 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-900">View details</Link>
                     </article>
-                  ))}</div>}
+                  ))}
+                    {pageCount > 1 && <nav aria-label="Search result pages" className="col-span-full flex items-center justify-center gap-3">
+                      <button type="button" disabled={visiblePage === 1} onClick={() => setPage((current) => current - 1)} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50">Previous</button>
+                      <span className="text-sm text-slate-600">Page {visiblePage} of {pageCount}</span>
+                      <button type="button" disabled={visiblePage === pageCount} onClick={() => setPage((current) => current + 1)} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50">Next</button>
+                    </nav>}
+                  </div>}
         </div>
       </section>
     </main>

@@ -1,6 +1,8 @@
 import { timingSafeEqual } from 'node:crypto'
 import { refreshPesapalSubscriptionPayment } from '@/lib/pesapalSubscription'
 import { createSupabaseAdmin } from '@/lib/supabaseAdmin'
+import { withApiMonitoring } from '@/lib/adminMonitoring'
+
 
 function validCallbackToken(provided: string | null): boolean {
   const expected = process.env.PESAPAL_IPN_TOKEN
@@ -11,7 +13,7 @@ function validCallbackToken(provided: string | null): boolean {
     && timingSafeEqual(providedBuffer, expectedBuffer)
 }
 
-export async function GET(request: Request) {
+async function getHandler(request: Request) {
   const url = new URL(request.url)
   if (!validCallbackToken(url.searchParams.get('token'))) {
     return Response.json({ status: 401, message: 'Unauthorized notification.' }, { status: 401 })
@@ -55,3 +57,5 @@ export async function GET(request: Request) {
     return Response.json({ status: 500, message: 'Could not verify notification.' }, { status: 500 })
   }
 }
+
+export const GET = withApiMonitoring('/api/payments/pesapal/ipn', 'GET', getHandler)

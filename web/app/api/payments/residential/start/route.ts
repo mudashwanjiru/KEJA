@@ -1,5 +1,7 @@
 import { createSupabaseAdmin } from '@/lib/supabaseAdmin'
 import { initiateStkPush, normalizeKenyanPhone } from '@/lib/mpesa'
+import { withApiMonitoring } from '@/lib/adminMonitoring'
+
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const PROMOTION_PLANS = {
@@ -18,7 +20,7 @@ function isUncertainPaymentError(error: unknown): boolean {
     || (error instanceof Error && /abort|timeout|network/i.test(`${error.name} ${error.message}`))
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const authorization = request.headers.get('authorization')
   const token = authorization?.startsWith('Bearer ') ? authorization.slice(7) : null
   if (!token) return Response.json({ error: 'Sign in to feature a property.' }, { status: 401 })
@@ -155,3 +157,5 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Could not start the property promotion payment.' }, { status: 500 })
   }
 }
+
+export const POST = withApiMonitoring('/api/payments/residential/start', 'POST', postHandler)

@@ -25,6 +25,8 @@ interface Stall {
   latitude: number | null
   longitude: number | null
   last_confirmed_at: string
+  stall_media: Array<{ storage_path: string; media_type: 'image' | 'video'; position: number }>
+  coverUrl?: string
 }
 
 const formatKes = (amount: number) => `KSh ${new Intl.NumberFormat('en-KE').format(amount)}`
@@ -33,28 +35,6 @@ const liveCategories = [
   { icon: '⌂', title: 'Homes & rentals', detail: 'Find a place to call home.', href: '/homes' },
   { icon: '▦', title: 'Business spaces', detail: 'Stalls and commercial property.', href: '#listings' },
   { icon: '⚒', title: 'Home services', detail: 'Connect with trusted local pros.', href: '/services' },
-  { icon: '↗', title: 'Moving & delivery', detail: 'Request a move with a local provider.', href: '/services' },
-  { icon: '💼', title: 'Property jobs', detail: 'Find work or hire locally.', href: '/jobs' },
-  { icon: '◎', title: 'Neighborhoods', detail: 'Get to know your next area.', href: '/neighborhoods' },
-  { icon: 'KSh', title: 'Financing', detail: 'Explore property finance options.', href: '/financing' },
-  { icon: '▤', title: 'Short stays', detail: 'Browse places for a short visit.', href: '/bookings' },
-  { icon: '⌁', title: 'Market insights', detail: 'Make informed property decisions.', href: '/insights' },
-  { icon: '✦', title: 'MTAA guide', detail: 'Get help finding the right section.', href: '/assistant' },
-]
-
-const everydayDepartments = [
-  { value: 'properties', label: 'Properties', description: 'Find homes, rentals and business spaces.', icon: '⌂', href: '/homes' },
-  { value: 'food', label: 'Market & food', description: 'Shop groceries and discover local food.', icon: '🍲', href: '/directory?department=food' },
-  { value: 'construction', label: 'Construction', description: 'Find building materials and contractors.', icon: '⚒', href: '/directory?department=construction' },
-  { value: 'education', label: 'Education', description: 'Discover schools, tutors and supplies.', icon: '▤', href: '/directory?department=education' },
-  { value: 'health', label: 'Healthcare', description: 'Find clinics, pharmacies and care.', icon: '✚', href: '/directory?department=health' },
-  { value: 'transport', label: 'Transport', description: 'Book local transport and delivery.', icon: '↗', href: '/directory?department=transport' },
-  { value: 'agriculture', label: 'Agriculture', description: 'Buy and sell farm goods and services.', icon: '❋', href: '/directory?department=agriculture' },
-  { value: 'marketplace', label: 'Shopping', description: 'Shop furniture, electronics and more.', icon: '▦', href: '/directory?department=marketplace' },
-  { value: 'events', label: 'Events', description: 'Find venues and event professionals.', icon: '✦', href: '/directory?department=events' },
-  { value: 'essentials', label: 'Household essentials', description: 'Arrange gas, water, cleaning and laundry.', icon: '⌁', href: '/directory?department=essentials' },
-  { value: 'automotive', label: 'Automotive', description: 'Find vehicles, parts and auto services.', icon: '▰', href: '/directory?department=automotive' },
-  { value: 'services', label: 'Services', description: 'Connect with trusted local professionals.', icon: '✧', href: '/services' },
 ]
 
 export default function Home() {
@@ -68,6 +48,16 @@ export default function Home() {
   const [availability, setAvailability] = useState('')
   const [county, setCounty] = useState('')
   const [stallPresentation, setStallPresentation] = useState<'list' | 'map'>('list')
+  const [signedIn, setSignedIn] = useState(false)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSignedIn(Boolean(session))
+    })
+    void supabase.auth.getSession().then(({ data }) => setSignedIn(Boolean(data.session)))
+    return () => subscription.unsubscribe()
+  }, [])
 
   useEffect(() => {
     let isMounted = true
@@ -78,7 +68,7 @@ export default function Home() {
         setErrorMsg(null)
         let query = supabase
           .from('stalls')
-          .select('id,stall_number,monthly_rent,size_sqft,status,location_label,county,town,category,description,last_confirmed_at')
+          .select('id,stall_number,monthly_rent,size_sqft,status,location_label,county,town,category,description,last_confirmed_at,stall_media(storage_path,media_type,position)')
         if (county) query = query.eq('county', county)
         const { data, error } = await query.order('monthly_rent', { ascending: true })
 
@@ -96,11 +86,33 @@ export default function Home() {
           point.stall_id,
           { latitude: point.latitude, longitude: point.longitude },
         ]))
-        if (isMounted) setStalls(rows.map((stall) => ({
-          ...stall,
-          latitude: mapPointById.get(stall.id)?.latitude ?? null,
-          longitude: mapPointById.get(stall.id)?.longitude ?? null,
-        })) as Stall[])
+        const stallRows = rows as Stall[]
+        const coverPaths = stallRows
+          .map((stall) => stall.stall_media
+            ?.filter((media) => media.media_type === 'image')
+            .sort((a, b) => a.position - b.position)[0]?.storage_path)
+          .filter((path): path is string => Boolean(path))
+        const coverUrlByPath = new Map<string, string>()
+        if (coverPaths.length) {
+          const { data: signedUrls, error: signedError } = await supabase.storage
+            .from('commercial-stall-media')
+            .createSignedUrls(coverPaths, 300)
+          if (signedError) throw signedError
+          for (const signed of signedUrls ?? []) {
+            if (signed.path && signed.signedUrl) coverUrlByPath.set(signed.path, signed.signedUrl)
+          }
+        }
+        if (isMounted) setStalls(stallRows.map((stall) => {
+          const coverPath = stall.stall_media
+            ?.filter((media) => media.media_type === 'image')
+            .sort((a, b) => a.position - b.position)[0]?.storage_path
+          return {
+            ...stall,
+            latitude: mapPointById.get(stall.id)?.latitude ?? null,
+            longitude: mapPointById.get(stall.id)?.longitude ?? null,
+            coverUrl: coverPath ? coverUrlByPath.get(coverPath) : undefined,
+          }
+        }))
       } catch (error) {
         const message =
           error instanceof Error
@@ -173,13 +185,24 @@ export default function Home() {
             <span aria-hidden="true" className="grid size-9 place-items-center rounded-xl bg-emerald-800 text-lg text-white">M</span>
             MTAA
           </Link>
-          <div className="flex flex-wrap items-center gap-1 sm:gap-2">
+          <button
+            type="button"
+            aria-expanded={mobileMenuOpen}
+            aria-controls="primary-links"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-800 sm:hidden"
+          >
+            {mobileMenuOpen ? 'Close menu' : 'Menu'}
+          </button>
+          <div id="primary-links" className={`${mobileMenuOpen ? 'flex' : 'hidden'} w-full flex-col gap-1 border-t border-slate-200 pt-3 sm:flex sm:w-auto sm:flex-row sm:items-center sm:gap-2 sm:border-0 sm:pt-0`}>
             <Link href="#explore" className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-900">{t('explore')}</Link>
             <Link href="/search" className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-900">{t('search')}</Link>
             <Link href="/homes" className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-900">{t('homes')}</Link>
             <Link href="/services" className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-900">{t('services')}</Link>
-            <Link href="/jobs" className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-900">{t('jobs')}</Link>
             <Link href="/assistant" className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-900">{t('guide')}</Link>
+            <Link href="/dashboard" className="rounded-lg border border-emerald-700 px-3 py-2 text-sm font-bold text-emerald-900 hover:bg-emerald-50">
+              {signedIn ? 'My MTAA' : 'Sign in'}
+            </Link>
             <Link href="/landlord" className="rounded-lg bg-emerald-800 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-900">{t('listWithKeja')}</Link>
           </div>
         </nav>
@@ -229,13 +252,13 @@ export default function Home() {
       <section id="explore" className="mx-auto max-w-7xl scroll-mt-24 px-5 py-14 sm:px-6 sm:py-20">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-sm font-bold uppercase tracking-[0.16em] text-emerald-800">Everyday, on MTAA</p>
-            <h2 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">What are you looking for?</h2>
-            <p className="mt-3 max-w-2xl text-slate-600">Start with what you need today. We&apos;re building a bigger home for everyday needs across Kenya.</p>
+            <p className="text-sm font-bold uppercase tracking-[0.16em] text-emerald-800">The MTAA marketplace</p>
+            <h2 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">Start with what you need.</h2>
+            <p className="mt-3 max-w-2xl text-slate-600">Find a home, a business space, or a trusted local service.</p>
           </div>
           <span className="rounded-full bg-emerald-100 px-3 py-1.5 text-sm font-bold text-emerald-900">{t('ecosystem')}</span>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 md:grid-cols-3">
           {liveCategories.map((category) => (
             <Link key={category.title} href={category.href} className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-emerald-300 hover:shadow-lg">
               <span aria-hidden="true" className="grid size-12 place-items-center rounded-2xl bg-emerald-50 text-2xl font-bold text-emerald-800 transition group-hover:bg-emerald-800 group-hover:text-white">{category.icon}</span>
@@ -245,26 +268,17 @@ export default function Home() {
             </Link>
           ))}
         </div>
-      </section>
 
-      <section id="everyday" className="scroll-mt-24 border-y border-slate-200 bg-white px-5 py-12 sm:py-16">
-        <div className="mx-auto max-w-7xl">
-          <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-sm font-bold uppercase tracking-[0.16em] text-emerald-800">Beyond property</p>
-              <h2 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">Discover more of everyday Kenya.</h2>
-              <p className="mt-3 max-w-2xl leading-7 text-slate-600">{t('localListings')}</p>
-            </div>
-            <Link href="/directory" className="rounded-lg px-3 py-2 text-sm font-bold text-emerald-800 hover:bg-emerald-50">{t('departments')} <span aria-hidden="true">→</span></Link>
+        <div className="mt-8 grid gap-3 rounded-2xl border border-emerald-100 bg-emerald-50 p-5 sm:grid-cols-[1fr_auto] sm:items-center">
+          <div>
+            <p className="font-bold text-emerald-950">Listing with MTAA?</p>
+            <p className="mt-1 text-sm text-slate-600">Create an account, verify your details, activate your plan, then publish.</p>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {everydayDepartments.map((item) => (
-              <Link key={item.value} href={item.href} className="group flex items-center gap-4 rounded-2xl border border-slate-200 bg-[#f7f8f5] p-4 transition hover:border-emerald-300 hover:bg-emerald-50">
-                <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-xl bg-white text-xl font-bold text-emerald-800 shadow-sm">{item.icon}</span>
-                <span><span className="block font-bold">{item.label}</span><span className="mt-0.5 block text-sm text-slate-600">{item.description}</span></span>
-                <span aria-hidden="true" className="ml-auto text-emerald-800 transition group-hover:translate-x-1">→</span>
-              </Link>
-            ))}
+          <div className="flex flex-wrap gap-2">
+            <Link href="/dashboard" className="rounded-lg border border-emerald-700 bg-white px-4 py-2.5 text-sm font-bold text-emerald-900 hover:bg-emerald-100">
+              {signedIn ? 'Open My MTAA' : 'Sign in or register'}
+            </Link>
+            <Link href="/landlord" className="rounded-lg bg-emerald-800 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-900">Post a listing</Link>
           </div>
         </div>
       </section>
@@ -359,10 +373,20 @@ export default function Home() {
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {filteredStalls.map((stall, index) => (
               <article key={stall.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-                <div className={`relative flex h-48 items-end bg-gradient-to-br ${index % 3 === 0 ? 'from-emerald-100 via-lime-50 to-teal-100' : index % 3 === 1 ? 'from-amber-100 via-orange-50 to-yellow-100' : 'from-sky-100 via-cyan-50 to-emerald-100'} p-5`}>
-                  <span aria-hidden="true" className="absolute right-5 top-3 text-6xl text-emerald-900 opacity-20">⌂</span>
-                  <span className="rounded-full bg-white/90 px-3 py-1 text-xs font-bold capitalize text-emerald-800">{stall.status}</span>
-                </div>
+                {stall.coverUrl ? (
+                  <div className="relative h-48 bg-slate-100">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={stall.coverUrl} alt={`${stall.stall_number} in ${stall.location_label}`} className="h-full w-full object-cover" />
+                    <span className="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1 text-xs font-bold capitalize text-emerald-800 shadow-sm">{stall.status}</span>
+                    <span className="absolute right-4 top-4 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-emerald-900 shadow-sm">✓ Reviewed</span>
+                  </div>
+                ) : (
+                  <div className={`relative flex h-48 items-end bg-gradient-to-br ${index % 3 === 0 ? 'from-emerald-100 via-lime-50 to-teal-100' : index % 3 === 1 ? 'from-amber-100 via-orange-50 to-yellow-100' : 'from-sky-100 via-cyan-50 to-emerald-100'} p-5`}>
+                    <span aria-hidden="true" className="absolute right-5 top-3 text-6xl text-emerald-900 opacity-20">⌂</span>
+                    <span className="rounded-full bg-white/90 px-3 py-1 text-xs font-bold capitalize text-emerald-800">{stall.status}</span>
+                    <span className="absolute right-4 top-4 rounded-full bg-white/90 px-3 py-1 text-xs font-bold text-emerald-900">✓ Reviewed</span>
+                  </div>
+                )}
                 <div className="p-5">
                   <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">{stall.category}</p>
                   <h3 className="mt-1 text-xl font-bold">{stall.stall_number}</h3>
@@ -389,10 +413,12 @@ export default function Home() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 text-sm text-slate-600">
           <Link href="/" className="font-black tracking-tight text-emerald-950">MTAA</Link>
           <p>One platform. Many solutions. Everyday needs.</p>
-          <div className="flex gap-4">
+          <div className="flex flex-wrap gap-4">
             <Link href="/homes" className="hover:text-emerald-800">Homes</Link>
             <Link href="/services" className="hover:text-emerald-800">Services</Link>
             <Link href="/jobs" className="hover:text-emerald-800">Jobs</Link>
+            <Link href="/terms" className="hover:text-emerald-800">Terms</Link>
+            <Link href="/privacy" className="hover:text-emerald-800">Privacy</Link>
           </div>
         </div>
       </footer>

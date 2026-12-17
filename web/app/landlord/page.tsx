@@ -814,7 +814,7 @@ export default function ResidentialLandlordDashboard() {
 
   if (checking) return <main className="mx-auto min-h-screen max-w-6xl px-6 py-16 text-slate-600">Loading owner dashboard...</main>
   if (!userId) {
-    return <main className="mx-auto min-h-screen max-w-3xl px-6 py-16"><h1 className="text-2xl font-bold">Sign in to manage homes</h1><p className="mt-2 text-slate-600">Use your account to list properties, manage availability and respond to viewing requests.</p><Link href="/dashboard" className="mt-5 inline-block rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white">Sign in or register</Link></main>
+    return <main className="mx-auto min-h-screen max-w-3xl px-6 py-16"><h1 className="text-2xl font-bold">Sign in to manage homes</h1><p className="mt-2 text-slate-600">Use your account to list properties, manage availability and respond to viewing requests.</p><Link href={`/dashboard?next=${encodeURIComponent('/landlord')}`} className="mt-5 inline-block rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white">Sign in or register</Link></main>
   }
 
   return (

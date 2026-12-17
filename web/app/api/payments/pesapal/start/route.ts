@@ -1,6 +1,8 @@
 import { createSupabaseAdmin } from '@/lib/supabaseAdmin'
 import { createPesapalSubscriptionOrder } from '@/lib/pesapal'
 import { SUBSCRIPTION_PRICE_KES } from '@/lib/subscription'
+import { withApiMonitoring } from '@/lib/adminMonitoring'
+
 
 function getBearerToken(request: Request): string | null {
   const authorization = request.headers.get('authorization')
@@ -12,7 +14,7 @@ function isUncertainPaymentError(error: unknown): boolean {
     || (error instanceof Error && /abort|timeout|network/i.test(`${error.name} ${error.message}`))
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const token = getBearerToken(request)
   if (!token) return Response.json({ error: 'Sign in to subscribe.' }, { status: 401 })
 
@@ -150,3 +152,5 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Could not start secure checkout.' }, { status: 500 })
   }
 }
+
+export const POST = withApiMonitoring('/api/payments/pesapal/start', 'POST', postHandler)

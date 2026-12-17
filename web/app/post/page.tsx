@@ -204,7 +204,7 @@ export default function PostStallPage() {
         ) : !userId ? (
           <div className="mt-8 border-t border-slate-200 pt-6">
             <p className="text-slate-700">Sign in or register to continue.</p>
-            <Link href="/dashboard" className="mt-4 inline-block rounded-md bg-blue-700 px-5 py-3 font-semibold text-white hover:bg-blue-800">
+            <Link href={`/dashboard?next=${encodeURIComponent('/post')}`} className="mt-4 inline-block rounded-md bg-blue-700 px-5 py-3 font-semibold text-white hover:bg-blue-800">
               Sign in or register
             </Link>
           </div>

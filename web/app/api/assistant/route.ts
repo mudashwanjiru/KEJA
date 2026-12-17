@@ -1,5 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { createSupabaseAdmin } from '@/lib/supabaseAdmin'
+import { withApiMonitoring } from '@/lib/adminMonitoring'
+
 
 interface AssistantRequest {
   question?: unknown
@@ -12,7 +14,7 @@ interface GeminiResponse {
   }>
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const authorization = request.headers.get('authorization')
   const token = authorization?.startsWith('Bearer ') ? authorization.slice(7) : null
   if (!token) return Response.json({ error: 'Sign in to use MTAA AI.' }, { status: 401 })
@@ -100,3 +102,5 @@ export async function POST(request: Request) {
     return Response.json({ error: 'MTAA AI could not answer right now. Try the guided MTAA search instead.' }, { status: 502 })
   }
 }
+
+export const POST = withApiMonitoring('/api/assistant', 'POST', postHandler)

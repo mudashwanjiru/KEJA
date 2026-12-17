@@ -1,6 +1,8 @@
 import { timingSafeEqual } from 'node:crypto'
 import { createSupabaseAdmin } from '@/lib/supabaseAdmin'
 import { TwilioApiError, twilioRequest } from '@/lib/twilio'
+import { withApiMonitoring } from '@/lib/adminMonitoring'
+
 
 export const maxDuration = 60
 
@@ -38,23 +40,59 @@ function isRetryable(error: unknown) {
   return !(error instanceof Error && /invalid|not configured/i.test(error.message))
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   if (!validCronSecret(request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? null)) {
     return Response.json({ error: 'Unauthorized.' }, { status: 401 })
+  }
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return Response.json({ error: 'MTAA notification delivery is not fully configured.' }, { status: 503 })
   }
   const accountSid = process.env.TWILIO_ACCOUNT_SID
   const authToken = process.env.TWILIO_AUTH_TOKEN
   const smsFrom = process.env.TWILIO_SMS_FROM
   const whatsappFrom = process.env.TWILIO_WHATSAPP_FROM
   const whatsappContentSid = process.env.TWILIO_WHATSAPP_CONTENT_SID
-  if (!accountSid || !authToken || !smsFrom || !whatsappFrom || !whatsappContentSid
-    || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    return Response.json({ error: 'MTAA notification delivery is not fully configured.' }, { status: 503 })
-  }
-
+  let admin: ReturnType<typeof createSupabaseAdmin> | null = null
+  let runId: string | null = null
   try {
-    const admin = createSupabaseAdmin()
-    const { data: deliveries, error: claimError } = await admin.rpc('claim_keja_notification_deliveries', { p_limit: 10 })
+    const supabaseAdmin = createSupabaseAdmin()
+    admin = supabaseAdmin
+    const { data: run, error: runError } = await supabaseAdmin
+      .from('keja_notification_dispatch_runs')
+      .insert({ status: 'running' })
+      .select('id')
+      .single()
+    if (runError) throw runError
+    runId = run.id
+
+    const finishRun = async (
+      status: 'succeeded' | 'failed',
+      counts: { claimed_count: number; sent_count: number; retried_count: number; failed_count: number },
+      errorCode: string | null = null,
+    ) => {
+      const { error } = await supabaseAdmin
+        .from('keja_notification_dispatch_runs')
+        .update({
+          status,
+          completed_at: new Date().toISOString(),
+          ...counts,
+          error_code: errorCode,
+        })
+        .eq('id', run.id)
+      if (error) throw error
+    }
+
+    if (!accountSid || !authToken || !smsFrom || !whatsappFrom || !whatsappContentSid) {
+      await finishRun('failed', {
+        claimed_count: 0,
+        sent_count: 0,
+        retried_count: 0,
+        failed_count: 0,
+      }, 'delivery_not_configured')
+      return Response.json({ error: 'MTAA notification delivery is not fully configured.' }, { status: 503 })
+    }
+
+    const { data: deliveries, error: claimError } = await supabaseAdmin.rpc('claim_keja_notification_deliveries', { p_limit: 10 })
     if (claimError) throw claimError
     const batch = (deliveries ?? []) as Delivery[]
     let sent = 0
@@ -63,7 +101,7 @@ export async function POST(request: Request) {
 
     for (const delivery of batch) {
       try {
-        const { data: preferences, error: preferenceError } = await admin
+        const { data: preferences, error: preferenceError } = await supabaseAdmin
           .from('keja_notification_preferences')
           .select('phone_e164,phone_verified_at,sms_enabled,whatsapp_enabled')
           .eq('user_id', delivery.user_id)
@@ -72,7 +110,7 @@ export async function POST(request: Request) {
         const settings = preferences as NotificationPreferences | null
         const channelEnabled = delivery.channel === 'sms' ? settings?.sms_enabled : settings?.whatsapp_enabled
         if (!settings?.phone_verified_at || !settings.phone_e164 || !channelEnabled) {
-          const { error } = await admin.from('keja_notification_deliveries')
+          const { error } = await supabaseAdmin.from('keja_notification_deliveries')
             .update({ status: 'failed', last_error_code: 'consent_or_verified_phone_missing', claimed_at: null })
             .eq('id', delivery.id)
           if (error) throw error
@@ -95,7 +133,7 @@ export async function POST(request: Request) {
 
         const result = await twilioRequest(`/Messages.json`, form)
         if (!result.sid) throw new Error('Twilio did not return a message identifier.')
-        const { error: updateError } = await admin.from('keja_notification_deliveries')
+        const { error: updateError } = await supabaseAdmin.from('keja_notification_deliveries')
           .update({
             status: 'sent',
             provider_message_id: result.sid,
@@ -109,7 +147,7 @@ export async function POST(request: Request) {
       } catch (error) {
         const retryable = isRetryable(error) && delivery.attempt_count < 5
         const retryMinutes = Math.min(60, 2 ** Math.max(1, delivery.attempt_count))
-        const { error: updateError } = await admin.from('keja_notification_deliveries')
+        const { error: updateError } = await supabaseAdmin.from('keja_notification_deliveries')
           .update({
             status: retryable ? 'pending' : 'failed',
             next_attempt_at: new Date(Date.now() + retryMinutes * 60_000).toISOString(),
@@ -130,9 +168,30 @@ export async function POST(request: Request) {
       }
     }
 
+    await finishRun('succeeded', {
+      claimed_count: batch.length,
+      sent_count: sent,
+      retried_count: retried,
+      failed_count: failed,
+    })
     return Response.json({ claimed: batch.length, sent, retried, failed })
   } catch (error) {
     console.error('Could not dispatch MTAA notifications:', error)
+    if (admin && runId) {
+      const { error: runUpdateError } = await admin
+        .from('keja_notification_dispatch_runs')
+        .update({
+          status: 'failed',
+          completed_at: new Date().toISOString(),
+          error_code: 'dispatch_failed',
+        })
+        .eq('id', runId)
+      if (runUpdateError) {
+        console.error('Could not record MTAA notification dispatcher failure:', runUpdateError)
+      }
+    }
     return Response.json({ error: 'Could not process MTAA notifications.' }, { status: 500 })
   }
 }
+
+export const POST = withApiMonitoring('/api/notifications/dispatch', 'POST', postHandler)

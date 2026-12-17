@@ -1,6 +1,8 @@
 import { timingSafeEqual } from 'node:crypto'
 import { createSupabaseAdmin } from '@/lib/supabaseAdmin'
 import { normalizeKenyanPhone, queryStkPush } from '@/lib/mpesa'
+import { withApiMonitoring } from '@/lib/adminMonitoring'
+
 
 interface CallbackItem {
   Name?: string
@@ -31,7 +33,7 @@ function metadataValue(items: CallbackItem[], name: string): string | number | n
   return items.find((item) => item.Name === name)?.Value ?? null
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   if (!validCallbackToken(new URL(request.url).searchParams.get('token'))) {
     return Response.json({ ResultCode: 1, ResultDesc: 'Unauthorized callback' }, { status: 401 })
   }
@@ -116,3 +118,5 @@ export async function POST(request: Request) {
     return Response.json({ ResultCode: 1, ResultDesc: 'Callback processing failed' }, { status: 500 })
   }
 }
+
+export const POST = withApiMonitoring('/api/payments/mpesa/callback', 'POST', postHandler)

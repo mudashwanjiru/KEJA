@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
@@ -14,7 +15,9 @@ import {
 import { KENYA_COUNTIES } from '@/lib/kenyaLocations'
 
 export default function LandlordDashboard() {
+  const router = useRouter()
   const [user, setUser] = useState<User | null>(null)
+  const [adminAccess, setAdminAccess] = useState<{ userId: string; error?: string } | null>(null)
   const [authChecking, setAuthChecking] = useState(true)
   const [authSubmitting, setAuthSubmitting] = useState(false)
   const [email, setEmail] = useState('')
@@ -40,13 +43,31 @@ export default function LandlordDashboard() {
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
 
+  const getNextPath = () => {
+    const nextPath = new URLSearchParams(window.location.search).get('next')
+    if (!nextPath) return null
+    const destination = new URL(nextPath, window.location.origin)
+    return destination.origin === window.location.origin
+      ? `${destination.pathname}${destination.search}${destination.hash}`
+      : null
+  }
+
+  const getAuthRedirectUrl = () => {
+    const nextPath = getNextPath()
+    return `${window.location.origin}/dashboard${nextPath ? `?next=${encodeURIComponent(nextPath)}` : ''}`
+  }
+
   useEffect(() => {
     let isMounted = true
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (isMounted) {
         setSubscriptionChecking(Boolean(session))
         setUser(session?.user ?? null)
         setAuthChecking(false)
+        if (event === 'SIGNED_IN' && session) {
+          const nextPath = getNextPath()
+          if (nextPath) router.replace(nextPath)
+        }
       }
     })
 
@@ -62,7 +83,31 @@ export default function LandlordDashboard() {
       isMounted = false
       subscription.unsubscribe()
     }
-  }, [])
+  }, [router])
+
+  useEffect(() => {
+    let active = true
+    if (!user) return () => { active = false }
+    const currentUser = user
+
+    async function checkAdminAccess() {
+      const { data, error } = await supabase.from('platform_user_roles')
+        .select('role')
+        .eq('user_id', currentUser.id)
+        .eq('role', 'admin')
+        .maybeSingle()
+      if (!active) return
+      if (error) {
+        console.error('Could not check administrator access:', error)
+        setAdminAccess({ userId: currentUser.id, error: `Could not check administrator access: ${error.message}` })
+        return
+      }
+      setAdminAccess(data ? { userId: currentUser.id } : null)
+    }
+
+    void checkAdminAccess()
+    return () => { active = false }
+  }, [user])
 
   useEffect(() => {
     let isMounted = true
@@ -114,6 +159,8 @@ export default function LandlordDashboard() {
         setNeedsEmailConfirmation(false)
         setUser(data.user)
         setPassword('')
+        const nextPath = getNextPath()
+        if (nextPath) router.replace(nextPath)
       }
     } catch (error) {
       setAuthMessage(`Sign in failed: ${getErrorMessage(error)}`)
@@ -130,7 +177,7 @@ export default function LandlordDashboard() {
       const { error } = await supabase.auth.resend({
         type: 'signup',
         email,
-        options: { emailRedirectTo: `${window.location.origin}/dashboard` },
+        options: { emailRedirectTo: getAuthRedirectUrl() },
       })
 
       if (error) {
@@ -160,7 +207,7 @@ export default function LandlordDashboard() {
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: { emailRedirectTo: `${window.location.origin}/dashboard` },
+        options: { emailRedirectTo: getAuthRedirectUrl() },
       })
 
       if (error) {
@@ -171,6 +218,8 @@ export default function LandlordDashboard() {
         setPassword('')
         setConfirmPassword('')
         setAuthMessage('Account created. Subscribe to submit stalls for review.')
+        const nextPath = getNextPath()
+        if (nextPath) router.replace(nextPath)
       } else {
         setAuthMode('signin')
         setPassword('')
@@ -320,9 +369,9 @@ export default function LandlordDashboard() {
                 Subscription
               </Link>
             )}
-            {user && (
-              <Link href="/admin/reviews" className="text-sm font-medium text-blue-600 hover:underline">
-                Review queue
+            {user && adminAccess?.userId === user.id && !adminAccess.error && (
+              <Link href="/admin" className="text-sm font-medium text-blue-600 hover:underline">
+                Admin workspace
               </Link>
             )}
             {user && (
@@ -341,6 +390,12 @@ export default function LandlordDashboard() {
           </div>
         </div>
 
+        {user && adminAccess?.userId === user.id && adminAccess.error && (
+          <p role="alert" className="mb-5 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            {adminAccess.error}
+          </p>
+        )}
+
         {authChecking ? (
           <p className="py-12 text-center text-slate-600">Checking landlord sign-in...</p>
         ) : !user ? (
@@ -350,8 +405,8 @@ export default function LandlordDashboard() {
             </h2>
             <p className="text-sm text-slate-600 mb-5">
               {authMode === 'signin'
-                ? 'Sign in to manage your listing subscription or register as a landlord.'
-                : 'Create an account, confirm your email, then subscribe to post stalls.'}
+                ? 'Sign in to manage listings, contact providers, or continue posting.'
+                : 'Create an account and confirm your email. An active subscription is required before submitting listings for review.'}
             </p>
             <div className="mb-5 grid grid-cols-2 rounded-lg border border-slate-300 p-1" role="group" aria-label="Account action">
               <button
@@ -441,7 +496,7 @@ export default function LandlordDashboard() {
               </button>
             </form>
             <p className="mt-5 border-t border-slate-200 pt-4 text-sm text-slate-600">
-              A subscription is required before you can submit a stall.
+              Posting steps: create an account → confirm your email → activate a subscription → submit your listing for review. Browsing is free.
             </p>
           </section>
         ) : (
