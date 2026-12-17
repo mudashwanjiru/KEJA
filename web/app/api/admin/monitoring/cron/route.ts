@@ -198,7 +198,7 @@ async function getDesiredAlerts(
       key: 'app:api-errors',
       severity: 'critical',
       title: 'API errors elevated',
-      message: `${snapshot.api_errors} API errors were observed in the last five minutes.`,
+      message: `${snapshot.api_errors} API errors were observed in the last 24 hours.`,
     })
   }
   if ((snapshot.p95_response_ms ?? 0) >= 2000) {

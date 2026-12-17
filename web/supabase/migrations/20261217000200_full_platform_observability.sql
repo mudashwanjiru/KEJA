@@ -170,7 +170,7 @@ begin
       filter (where event_type = 'api_request' and duration_ms is not null)::integer
   into request_count, error_count, slow_count, p95_ms
   from public.admin_request_metrics
-  where occurred_at >= now() - interval '5 minutes';
+  where occurred_at >= now() - interval '24 hours';
 
   select
     count(*) filter (where status = 'pending' and next_attempt_at <= now()),

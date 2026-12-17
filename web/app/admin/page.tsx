@@ -536,7 +536,7 @@ export default function AdminWorkspacePage() {
                           })}
                         </div>
                         <p className="mt-3 text-xs leading-5 text-slate-500">
-                              Provider checks run every five minutes using non-payment, non-message health requests. Credentials are never shown.
+                          Provider checks run daily using non-payment, non-message health requests. Credentials are never shown.
                         </p>
                       </article>
 
@@ -618,14 +618,14 @@ export default function AdminWorkspacePage() {
                       <HistoryChart
                         data={history}
                         field="api_requests"
-                        title="API requests · 5 min"
+                        title="API requests · 24h"
                         color="#147d64"
                         formatValue={(value) => value.toLocaleString()}
                       />
                       <HistoryChart
                         data={history}
                         field="api_errors"
-                        title="API errors · 5 min"
+                        title="API errors · 24h"
                         color="#dc2626"
                         formatValue={(value) => value.toLocaleString()}
                       />

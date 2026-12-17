@@ -122,7 +122,7 @@ WhatsApp delivery uses a Twilio-approved content template with one text variable
 
 The admin monitoring page records each notification dispatcher run and warns about missing heartbeats, overdue deliveries, stuck work, and failed deliveries. Integration checks report whether required server settings are present; they do not make test payments or send test messages, and do not guarantee that an external provider is reachable.
 
-The full observability migration adds sampled API latency/error history, consent-based top-level page activity, Vercel function-invocation resource samples, provider check history, and operational alert history. Apply migrations 36 and 37 after the earlier admin migrations. Vercel Enterprise runs `/api/admin/monitoring/cron` every five minutes; configure these server-only Vercel environment variables:
+The full observability migration adds sampled API latency/error history, consent-based top-level page activity, Vercel function-invocation resource samples, provider check history, and operational alert history. Apply migrations 36 and 37 after the earlier admin migrations. The current Vercel Hobby schedule runs `/api/admin/monitoring/cron` daily at 06:00 UTC (09:00 East Africa Time); its API summary covers the preceding 24 hours, so alerts may take up to a day to be detected. Upgrade the Vercel plan and change the schedule to `*/5 * * * *` for five-minute monitoring. Configure these server-only Vercel environment variables:
 
 ```dotenv
 CRON_SECRET=generate-at-least-32-random-characters

@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/admin/monitoring/cron",
-      "schedule": "*/5 * * * *"
+      "schedule": "0 6 * * *"
     }
   ]
 }
