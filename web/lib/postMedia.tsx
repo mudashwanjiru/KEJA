@@ -87,9 +87,12 @@ export async function uploadPostMedia(
   }
 }
 
-export async function addSignedPostMedia<T extends PostMediaItem>(items: T[]): Promise<T[]> {
+export async function addSignedPostMedia<T extends PostMediaItem>(
+  items: T[],
+  client = supabase,
+): Promise<T[]> {
   if (!items.length) return items
-  const { data, error } = await supabase.storage.from(POST_MEDIA_BUCKET)
+  const { data, error } = await client.storage.from(POST_MEDIA_BUCKET)
     .createSignedUrls(items.map((item) => item.storage_path), 300)
   if (error) throw error
   const failedUrl = (data ?? []).find((item) => !item.path || !item.signedUrl || item.error)

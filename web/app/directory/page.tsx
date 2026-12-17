@@ -15,7 +15,7 @@ import {
   uploadPostMedia,
   type PostMediaItem,
 } from '@/lib/postMedia'
-import { supabase } from '@/lib/supabase'
+import { publicSupabase, supabase } from '@/lib/supabase'
 import { addCommerceCartItem, type CommerceDepartment, useCommerceCart } from '@/lib/commerceCart'
 
 const DEPARTMENTS = [
@@ -153,45 +153,62 @@ function DirectoryContent() {
   const activeDepartment = DEPARTMENTS.find((item) => item.value === department)
 
   useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null)
+    })
+    return () => subscription.unsubscribe()
+  }, [])
+
+  useEffect(() => {
     let active = true
+    async function loadListings(client: typeof supabase) {
+      let request = client.from('keja_directory_listings')
+        .select('id,department,title,category,description,county,town,contact_name,contact_phone,price,price_unit,stock_quantity,website_url,status,created_at')
+        .order('created_at', { ascending: false })
+        .limit(300)
+      if (department !== 'all') request = request.eq('department', department)
+      if (county) request = request.eq('county', county)
+      const { data, error } = await request
+      if (error) throw error
+      const rows = (data ?? []) as Omit<DirectoryListing, 'media'>[]
+      const listingIds = rows.map((listing) => listing.id)
+      const { data: mediaRows, error: mediaError } = listingIds.length
+        ? await client.from('public_post_media')
+          .select('id,listing_id,storage_path,media_type,mime_type,position')
+          .in('listing_id', listingIds)
+          .order('position')
+        : { data: [], error: null }
+      if (mediaError) throw mediaError
+      const signedMedia = await addSignedPostMedia((mediaRows ?? []) as PostMediaItem[], client)
+      const mediaByListing = new Map<string, PostMediaItem[]>()
+      for (const media of signedMedia as (PostMediaItem & { listing_id: string })[]) {
+        const current = mediaByListing.get(media.listing_id) ?? []
+        current.push(media)
+        mediaByListing.set(media.listing_id, current)
+      }
+      return rows.map((listing) => ({
+        ...listing,
+        media: mediaByListing.get(listing.id) ?? [],
+      }))
+    }
+
     async function fetchListings() {
       setLoading(true)
       try {
-        const { data: authData, error: authError } = await supabase.auth.getUser()
-        if (authError) throw authError
-        let request = supabase.from('keja_directory_listings')
-          .select('id,department,title,category,description,county,town,contact_name,contact_phone,price,price_unit,stock_quantity,website_url,status,created_at')
-          .order('created_at', { ascending: false })
-          .limit(300)
-        if (department !== 'all') request = request.eq('department', department)
-        if (county) request = request.eq('county', county)
-        const { data, error } = await request
-        if (error) throw error
-        const rows = (data ?? []) as Omit<DirectoryListing, 'media'>[]
-        const listingIds = rows.map((listing) => listing.id)
-        const { data: mediaRows, error: mediaError } = listingIds.length
-          ? await supabase.from('public_post_media')
-            .select('id,listing_id,storage_path,media_type,mime_type,position')
-            .in('listing_id', listingIds)
-            .order('position')
-          : { data: [], error: null }
-        if (mediaError) throw mediaError
-        const signedMedia = await addSignedPostMedia(
-          (mediaRows ?? []) as PostMediaItem[],
-        )
-        const mediaByListing = new Map<string, PostMediaItem[]>()
-        for (const media of signedMedia as (PostMediaItem & { listing_id: string })[]) {
-          const current = mediaByListing.get(media.listing_id) ?? []
-          current.push(media)
-          mediaByListing.set(media.listing_id, current)
+        let nextListings: DirectoryListing[]
+        if (user?.id) {
+          try {
+            nextListings = await loadListings(supabase)
+          } catch (error) {
+            if (!getErrorMessage(error).includes('Auth session missing!')) throw error
+            console.warn('Directory auth session is missing; retrying the public listing query.')
+            setUser(null)
+            nextListings = await loadListings(publicSupabase)
+          }
+        } else {
+          nextListings = await loadListings(publicSupabase)
         }
-        if (active) {
-          setUser(authData.user)
-          setListings(rows.map((listing) => ({
-            ...listing,
-            media: mediaByListing.get(listing.id) ?? [],
-          })))
-        }
+        if (active) setListings(nextListings)
       } catch (error) {
         const message = getErrorMessage(error)
         const schemaMismatchMessage = getSchemaMismatchMessage(error)
@@ -216,7 +233,7 @@ function DirectoryContent() {
     }
     void fetchListings()
     return () => { active = false }
-  }, [county, department, refreshToken])
+  }, [county, department, refreshToken, user?.id])
 
   const filteredListings = useMemo(() => {
     const term = query.trim().toLowerCase()
