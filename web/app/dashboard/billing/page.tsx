@@ -9,6 +9,7 @@ import { getSubscriptionErrorMessage, SUBSCRIPTION_PRICE_KES } from '@/lib/subsc
 interface PaymentStatusResponse {
   status?: 'pending' | 'paid' | 'failed'
   error?: string
+  missingSettings?: string[]
   paymentId?: string
   checkoutUrl?: string
   message?: string
@@ -203,7 +204,10 @@ export default function BillingPage() {
           setHasError(true)
           return
         }
-        throw new Error(result.error || 'Could not start M-Pesa payment.')
+        const missingSettingsMessage = result.missingSettings?.length
+          ? ` Missing server settings: ${result.missingSettings.join(', ')}.`
+          : ''
+        throw new Error(`${result.error || 'Could not start M-Pesa payment.'}${missingSettingsMessage}`)
       }
 
       setMessage(result.message || 'Check your phone and enter your M-Pesa PIN.')

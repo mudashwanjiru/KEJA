@@ -26,6 +26,23 @@ interface StkQueryResponse {
   errorMessage?: string
 }
 
+export function getMissingMpesaEnvironmentVariables(): string[] {
+  const required = [
+    ['NEXT_PUBLIC_SUPABASE_URL', process.env.NEXT_PUBLIC_SUPABASE_URL],
+    ['SUPABASE_SERVICE_ROLE_KEY', process.env.SUPABASE_SERVICE_ROLE_KEY],
+    ['APP_BASE_URL', process.env.APP_BASE_URL],
+    ['MPESA_CONSUMER_KEY', process.env.MPESA_CONSUMER_KEY],
+    ['MPESA_CONSUMER_SECRET', process.env.MPESA_CONSUMER_SECRET],
+    ['MPESA_SHORTCODE', process.env.MPESA_SHORTCODE],
+    ['MPESA_PASSKEY', process.env.MPESA_PASSKEY],
+    ['MPESA_CALLBACK_TOKEN', process.env.MPESA_CALLBACK_TOKEN],
+  ] as const
+
+  return required
+    .filter(([, value]) => !value?.trim())
+    .map(([name]) => name)
+}
+
 function getMpesaConfig(): MpesaConfig {
   const environment = process.env.MPESA_ENVIRONMENT || 'sandbox'
   const baseUrl = environment === 'production'

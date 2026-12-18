@@ -1,5 +1,5 @@
 import { createSupabaseAdmin } from '@/lib/supabaseAdmin'
-import { initiateStkPush, normalizeKenyanPhone } from '@/lib/mpesa'
+import { getMissingMpesaEnvironmentVariables, initiateStkPush, normalizeKenyanPhone } from '@/lib/mpesa'
 import { SUBSCRIPTION_PRICE_KES } from '@/lib/subscription'
 import { withApiMonitoring } from '@/lib/adminMonitoring'
 
@@ -30,16 +30,12 @@ async function postHandler(request: Request) {
     return Response.json({ error: 'Enter a valid Kenyan M-Pesa phone number.' }, { status: 400 })
   }
 
-  if (
-    !process.env.MPESA_CONSUMER_KEY
-    || !process.env.MPESA_CONSUMER_SECRET
-    || !process.env.MPESA_SHORTCODE
-    || !process.env.MPESA_PASSKEY
-    || !process.env.MPESA_CALLBACK_TOKEN
-    || !process.env.APP_BASE_URL
-    || !process.env.SUPABASE_SERVICE_ROLE_KEY
-  ) {
-    return Response.json({ error: 'Subscription payments are not configured on the server yet.' }, { status: 503 })
+  const missingSettings = getMissingMpesaEnvironmentVariables()
+  if (missingSettings.length) {
+    return Response.json({
+      error: 'Subscription payments are not configured on the server yet.',
+      missingSettings,
+    }, { status: 503 })
   }
 
   try {
