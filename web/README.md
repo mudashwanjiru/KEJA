@@ -66,6 +66,7 @@ Run these migrations in order in the Supabase SQL Editor:
 42. `supabase/migrations/20261221000000_tier_based_listing_visibility.sql`
 43. `supabase/migrations/20261222000000_listing_media_10_photos_2_videos.sql`
 44. `supabase/migrations/20261223000000_vendor_posts_authenticated_permissions.sql`
+45. `supabase/migrations/20261224000000_restore_commercial_stall_media_storage_policies.sql`
 
 If the app reports that a database column or function is missing, the Supabase project has not been upgraded to the app's schema. Apply any pending migrations above in order in the Supabase SQL Editor, then reload the app. Do not apply only the newest migration when earlier migrations are still pending.
 
