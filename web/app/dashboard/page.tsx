@@ -9,9 +9,9 @@ import { getSubscriptionErrorMessage } from '@/lib/subscription'
 import { getErrorMessage } from '@/lib/errors'
 import {
   getStallMediaValidationError,
-  MAX_STALL_MEDIA_FILES,
   uploadStallMedia,
 } from '@/lib/stallMedia'
+import { MAX_LISTING_PHOTOS, MAX_LISTING_VIDEOS } from '@/lib/listingMedia'
 import { KENYA_COUNTIES } from '@/lib/kenyaLocations'
 
 export default function LandlordDashboard() {
@@ -647,7 +647,7 @@ export default function LandlordDashboard() {
               </div>
 
               <div>
-                <label htmlFor="dashboard-stall-media" className="mb-1 block text-sm font-semibold">Photos and videos (up to {MAX_STALL_MEDIA_FILES}, 50 MB each)</label>
+                <label htmlFor="dashboard-stall-media" className="mb-1 block text-sm font-semibold">Photos (up to {MAX_LISTING_PHOTOS}) and videos (up to {MAX_LISTING_VIDEOS}, 50 MB each)</label>
                 <input
                   id="dashboard-stall-media"
                   type="file"
@@ -657,7 +657,12 @@ export default function LandlordDashboard() {
                     const files = Array.from(event.target.files ?? [])
                     const validationError = getStallMediaValidationError(files)
                     setMediaFiles(validationError ? [] : files)
-                    if (validationError) setMessage(validationError)
+                    if (validationError) {
+                      setMessage(validationError)
+                      event.currentTarget.value = ''
+                    } else {
+                      setMessage('')
+                    }
                   }}
                   className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
                 />

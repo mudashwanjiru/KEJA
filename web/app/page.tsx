@@ -8,6 +8,7 @@ import { useKejaLanguage } from '@/lib/language'
 import KejaMap from '@/lib/KejaMap'
 import { isListingStale } from '@/lib/listingFreshness'
 import { getSchemaMismatchMessage } from '@/lib/errors'
+import { getPublicListingPromotionRanks } from '@/lib/subscriptionPromotions'
 
 const CATEGORIES = ['Fashion & Apparel', 'Electronics', 'Food & Beverage', 'Beauty & Wellness', 'General']
 
@@ -23,10 +24,30 @@ interface Stall {
   category: string
   description: string
   featured_until: string | null
+  promotionTierRank: number
   latitude: number | null
   longitude: number | null
   last_confirmed_at: string
   stall_media: Array<{ storage_path: string; media_type: 'image' | 'video'; position: number }>
+  coverUrl?: string
+}
+
+interface HomeListing {
+  id: string
+  title: string
+  listing_type: 'rent' | 'sale' | 'short_stay'
+  property_type: string
+  monthly_rent: number | null
+  sale_price: number | null
+  nightly_price: number | null
+  bedrooms: number
+  bathrooms: number
+  size_sqm: number | null
+  location_label: string
+  featured_until: string | null
+  created_at: string
+  promotionTierRank: number
+  rental_property_media: Array<{ storage_path: string; media_type: 'image' | 'video' }>
   coverUrl?: string
 }
 
@@ -41,6 +62,9 @@ const liveCategories = [
 export default function Home() {
   const { t } = useKejaLanguage()
   const [stalls, setStalls] = useState<Stall[]>([])
+  const [featuredHomes, setFeaturedHomes] = useState<HomeListing[]>([])
+  const [homesLoading, setHomesLoading] = useState(true)
+  const [homesError, setHomesError] = useState('')
   const [loading, setLoading] = useState(true)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -80,6 +104,10 @@ export default function Home() {
 
         if (error) throw error
         const rows = data ?? []
+        const promotionRanks = await getPublicListingPromotionRanks(
+          'stall',
+          rows.map((stall) => stall.id),
+        )
         const { data: mapPoints, error: mapPointsError } = rows.length
           ? await supabase.rpc('commercial_stall_map_points', { stall_ids: rows.map((stall) => stall.id) })
           : { data: [], error: null }
@@ -92,10 +120,14 @@ export default function Home() {
           point.stall_id,
           { latitude: point.latitude, longitude: point.longitude },
         ]))
-        const stallRows = [...rows as Stall[]].sort((a, b) => {
+        const stallRows = (rows as Stall[]).map((stall) => ({
+          ...stall,
+          promotionTierRank: promotionRanks.get(stall.id) ?? 0,
+        })).sort((a, b) => {
           const aFeatured = a.featured_until ? new Date(a.featured_until).getTime() > Date.now() : false
           const bFeatured = b.featured_until ? new Date(b.featured_until).getTime() > Date.now() : false
-          return Number(bFeatured) - Number(aFeatured)
+          return b.promotionTierRank - a.promotionTierRank
+            || Number(bFeatured) - Number(aFeatured)
             || a.monthly_rent - b.monthly_rent
         })
         const coverPaths = stallRows
@@ -157,6 +189,70 @@ export default function Home() {
     return () => { isMounted = false }
   }, [county])
 
+  useEffect(() => {
+    let isMounted = true
+
+    async function fetchHomes() {
+      try {
+        const { data, error } = await supabase
+          .from('rental_properties')
+          .select('id,title,listing_type,property_type,monthly_rent,sale_price,nightly_price,bedrooms,bathrooms,size_sqm,location_label,featured_until,created_at,rental_property_media(storage_path,media_type)')
+          .eq('verification_status', 'verified')
+          .in('listing_status', ['available', 'available_soon'])
+          .order('created_at', { ascending: false })
+          .limit(60)
+        if (error) throw error
+
+        const rows = (data ?? []) as HomeListing[]
+        const promotionRanks = await getPublicListingPromotionRanks(
+          'property',
+          rows.map((property) => property.id),
+        )
+        const now = Date.now()
+        const topHomes = rows.map((property) => ({
+          ...property,
+          promotionTierRank: promotionRanks.get(property.id) ?? 0,
+        })).sort((a, b) => {
+          const aFeatured = a.featured_until ? new Date(a.featured_until).getTime() > now : false
+          const bFeatured = b.featured_until ? new Date(b.featured_until).getTime() > now : false
+          return b.promotionTierRank - a.promotionTierRank
+            || Number(bFeatured) - Number(aFeatured)
+            || new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        }).slice(0, 6)
+
+        const coverPaths = topHomes.map((property) =>
+          property.rental_property_media.find((media) => media.media_type === 'image')?.storage_path
+        ).filter((path): path is string => Boolean(path))
+        const coverUrlByPath = new Map<string, string>()
+        if (coverPaths.length) {
+          const { data: signedUrls, error: signedError } = await supabase.storage
+            .from('rental-property-media')
+            .createSignedUrls(coverPaths, 300)
+          if (signedError) throw signedError
+          for (const signed of signedUrls ?? []) {
+            if (signed.path && signed.signedUrl) coverUrlByPath.set(signed.path, signed.signedUrl)
+          }
+        }
+
+        if (isMounted) {
+          setFeaturedHomes(topHomes.map((property) => {
+            const coverPath = property.rental_property_media
+              .find((media) => media.media_type === 'image')?.storage_path
+            return { ...property, coverUrl: coverPath ? coverUrlByPath.get(coverPath) : undefined }
+          }))
+        }
+      } catch (error) {
+        console.error('Could not load homepage homes:', error)
+        if (isMounted) setHomesError('Homes are temporarily unavailable. You can still browse all homes.')
+      } finally {
+        if (isMounted) setHomesLoading(false)
+      }
+    }
+
+    void fetchHomes()
+    return () => { isMounted = false }
+  }, [])
+
   const filteredStalls = useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
     const rentLimit = maxRent === '' ? null : Number(maxRent)
@@ -177,7 +273,8 @@ export default function Home() {
     }).sort((a, b) => {
       const aFeatured = currentTime !== null && a.featured_until ? new Date(a.featured_until).getTime() > currentTime : false
       const bFeatured = currentTime !== null && b.featured_until ? new Date(b.featured_until).getTime() > currentTime : false
-      return Number(bFeatured) - Number(aFeatured)
+      return b.promotionTierRank - a.promotionTierRank
+        || Number(bFeatured) - Number(aFeatured)
         || a.monthly_rent - b.monthly_rent
     })
   }, [availability, county, currentTime, maxRent, searchQuery, selectedCategory, stalls])
@@ -240,6 +337,25 @@ export default function Home() {
             <p className="mt-5 max-w-2xl text-lg leading-8 text-emerald-100 sm:text-xl">
               {t('heroCopy')}
             </p>
+            <form action="/search" className="mt-7 flex flex-col gap-2 rounded-2xl bg-white p-2 text-slate-900 shadow-xl shadow-emerald-950/20 sm:flex-row">
+              <label className="sr-only" htmlFor="homepage-marketplace-search">Search MTAA</label>
+              <input
+                id="homepage-marketplace-search"
+                name="q"
+                type="search"
+                minLength={2}
+                maxLength={100}
+                placeholder="Search homes, areas, business spaces or services"
+                className="min-w-0 flex-1 rounded-xl px-4 py-3.5 outline-none placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-200"
+              />
+              <button type="submit" className="rounded-xl bg-lime-300 px-6 py-3.5 font-bold text-emerald-950 transition hover:bg-lime-200">Search MTAA</button>
+            </form>
+            <div className="mt-3 flex flex-wrap gap-2 text-sm font-semibold text-emerald-100">
+              <Link href="/homes" className="rounded-full border border-emerald-700 px-3 py-1.5 hover:bg-emerald-900">Homes to rent or buy</Link>
+              <Link href="#listings" className="rounded-full border border-emerald-700 px-3 py-1.5 hover:bg-emerald-900">Business spaces</Link>
+              <Link href="/services" className="rounded-full border border-emerald-700 px-3 py-1.5 hover:bg-emerald-900">Home services</Link>
+              <Link href="/jobs" className="rounded-full border border-emerald-700 px-3 py-1.5 hover:bg-emerald-900">Property jobs</Link>
+            </div>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href="/search" className="rounded-xl bg-lime-300 px-5 py-3.5 font-bold text-emerald-950 transition hover:bg-lime-200">
                 {t('searchAcrossKeja')}
@@ -263,6 +379,89 @@ export default function Home() {
             </div>
           </aside>
         </div>
+      </section>
+
+      <section id="homes" className="mx-auto max-w-7xl scroll-mt-24 px-5 py-14 sm:px-6 sm:py-18">
+        <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-sm font-bold uppercase tracking-[0.16em] text-emerald-800">Places to call your own</p>
+            <h2 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">Homes worth a closer look.</h2>
+            <p className="mt-2 max-w-2xl text-slate-600">Compare price, space, location, and the details that matter before you arrange a visit.</p>
+          </div>
+          <Link href="/homes" className="rounded-lg border border-emerald-800 px-4 py-2.5 text-sm font-bold text-emerald-900 transition hover:bg-emerald-50">Explore all homes <span aria-hidden="true">→</span></Link>
+        </div>
+        {homesLoading ? (
+          <div role="status" className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2].map((item) => <div key={item} className="h-80 animate-pulse rounded-2xl bg-emerald-50" />)}
+            <span className="sr-only">Loading homes</span>
+          </div>
+        ) : homesError ? (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-950">
+            <p>{homesError}</p>
+            <Link href="/homes" className="mt-3 inline-flex font-bold underline underline-offset-2">Browse homes</Link>
+          </div>
+        ) : featuredHomes.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+            <h3 className="text-lg font-bold">New homes are on their way</h3>
+            <p className="mt-2 text-sm text-slate-600">Explore all homes or post a property on MTAA.</p>
+            <Link href="/homes" className="mt-4 inline-flex rounded-lg bg-emerald-800 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-900">Explore homes</Link>
+          </div>
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {featuredHomes.map((property) => {
+              const price = property.listing_type === 'rent'
+                ? property.monthly_rent
+                : property.listing_type === 'short_stay'
+                  ? property.nightly_price
+                  : property.sale_price
+              const listingLabel = property.listing_type === 'rent'
+                ? 'For rent'
+                : property.listing_type === 'short_stay'
+                  ? 'Short stay'
+                  : 'For sale'
+              const photoCount = property.rental_property_media.filter((media) => media.media_type === 'image').length
+              const hasVideo = property.rental_property_media.some((media) => media.media_type === 'video')
+              return (
+                <article key={property.id} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-1 hover:border-emerald-200 hover:shadow-xl">
+                  <Link href={`/properties/${property.id}`} className="block">
+                    <div className="relative aspect-[16/10] overflow-hidden bg-gradient-to-br from-emerald-100 via-lime-50 to-teal-100">
+                      {property.coverUrl && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={property.coverUrl} alt={property.title} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                      )}
+                      <span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-emerald-950 shadow-sm">{listingLabel}</span>
+                      {currentTime !== null && property.featured_until && new Date(property.featured_until).getTime() > currentTime && (
+                        <span className="absolute right-3 top-3 rounded-full bg-lime-300 px-3 py-1 text-xs font-bold text-emerald-950 shadow-sm">Featured</span>
+                      )}
+                      <span className="absolute bottom-3 left-3 rounded-full bg-slate-950/75 px-3 py-1 text-xs font-semibold text-white">
+                        {photoCount} {photoCount === 1 ? 'photo' : 'photos'}{hasVideo ? ' · Video tour' : ''}
+                      </span>
+                    </div>
+                  </Link>
+                  <div className="p-5">
+                    <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">{property.property_type.replaceAll('_', ' ')}</p>
+                    <h3 className="mt-1 line-clamp-1 text-xl font-bold text-slate-950">
+                      <Link href={`/properties/${property.id}`} className="hover:text-emerald-800">{property.title}</Link>
+                    </h3>
+                    <p className="mt-2 line-clamp-1 text-sm text-slate-600">{property.location_label}</p>
+                    <p className="mt-4 text-2xl font-black tracking-tight text-emerald-950">
+                      {price === null ? 'Price on request' : formatKes(Number(price))}
+                      {property.listing_type === 'rent' ? <span className="text-sm font-medium text-slate-500"> / month</span>
+                        : property.listing_type === 'short_stay' ? <span className="text-sm font-medium text-slate-500"> / night</span> : null}
+                    </p>
+                    <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t border-slate-100 pt-4 text-sm text-slate-600">
+                      <span>{property.bedrooms} beds</span>
+                      <span>{property.bathrooms} baths</span>
+                      {property.size_sqm && <span>{property.size_sqm} m²</span>}
+                      <span className="font-semibold text-emerald-800">✓ Verified</span>
+                    </div>
+                    <Link href={`/properties/${property.id}`} className="mt-5 inline-flex w-full items-center justify-center rounded-xl bg-emerald-800 px-4 py-3 text-sm font-bold text-white transition hover:bg-emerald-900">See property details</Link>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        )}
       </section>
 
       <section id="explore" className="mx-auto max-w-7xl scroll-mt-24 px-5 py-14 sm:px-6 sm:py-20">

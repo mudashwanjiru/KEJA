@@ -8,6 +8,7 @@ import { getHomeServiceCategoryLabel } from '@/lib/homeServices'
 import { KENYA_COUNTIES } from '@/lib/kenyaLocations'
 import { supabase } from '@/lib/supabase'
 import PublicHeader from '@/lib/PublicHeader'
+import { getPublicListingPromotionRanks } from '@/lib/subscriptionPromotions'
 
 type Department = 'property' | 'space' | 'service' | 'job' | 'directory'
 type DepartmentFilter = 'all' | Department
@@ -22,6 +23,9 @@ interface SearchResult {
   category: string
   price: string | null
   priceAmount: number | null
+  details?: string[]
+  hasVideo?: boolean
+  promotionTierRank: number
   featuredUntil?: string | null
   trustLabel: string
   imageUrl?: string
@@ -81,13 +85,13 @@ function SearchContent() {
       try {
         const pattern = `%${term}%`
         let propertyQuery = supabase.from('rental_properties')
-          .select('id,title,description,property_type,listing_type,monthly_rent,sale_price,nightly_price,location_label,county,town,ward,bedrooms,listing_status,verification_status,featured_until,rental_property_media(storage_path,media_type,position)')
+          .select('id,title,description,property_type,listing_type,monthly_rent,sale_price,nightly_price,location_label,county,town,ward,bedrooms,bathrooms,size_sqm,listing_status,verification_status,featured_until,rental_property_media(storage_path,media_type,position)')
           .eq('verification_status', 'verified')
           .in('listing_status', ['available', 'available_soon', 'occupied'])
           .or(`title.ilike.${pattern},description.ilike.${pattern},location_label.ilike.${pattern},town.ilike.${pattern},ward.ilike.${pattern},county.ilike.${pattern}`)
           .limit(40)
         let spaceQuery = supabase.from('stalls')
-          .select('id,stall_number,monthly_rent,status,location_label,county,town,ward,category,description,featured_until,stall_media(storage_path,media_type,position)')
+          .select('id,stall_number,monthly_rent,size_sqft,status,location_label,county,town,ward,category,description,featured_until,stall_media(storage_path,media_type,position)')
           .eq('status', 'vacant')
           .or(`stall_number.ilike.${pattern},location_label.ilike.${pattern},town.ilike.${pattern},ward.ilike.${pattern},county.ilike.${pattern},category.ilike.${pattern},description.ilike.${pattern}`)
           .limit(40)
@@ -124,6 +128,16 @@ function SearchContent() {
         ])
         const queryError = properties.error ?? spaces.error ?? services.error ?? jobs.error ?? directory.error
         if (queryError) throw queryError
+        const [propertyPromotionRanks, spacePromotionRanks] = await Promise.all([
+          getPublicListingPromotionRanks(
+            'property',
+            (properties.data ?? []).map((property) => property.id),
+          ),
+          getPublicListingPromotionRanks(
+            'stall',
+            (spaces.data ?? []).map((space) => space.id),
+          ),
+        ])
         const providerIds = (services.data ?? []).map((service) => service.id)
         const { data: providerMedia, error: providerMediaError } = providerIds.length
           ? await supabase.from('public_post_media')
@@ -163,6 +177,13 @@ function SearchContent() {
           href: `/properties/${property.id}`,
           category: `${property.property_type} · ${property.listing_type.replace('_', ' ')} · ${property.listing_status === 'available' ? 'vacant' : property.listing_status.replaceAll('_', ' ')}`,
           trustLabel: 'Verified property',
+          details: [
+            `${property.bedrooms} ${property.bedrooms === 1 ? 'bedroom' : 'bedrooms'}`,
+            `${property.bathrooms} ${property.bathrooms === 1 ? 'bath' : 'baths'}`,
+            ...(property.size_sqm ? [`${property.size_sqm} m²`] : []),
+          ],
+          hasVideo: property.rental_property_media.some((media) => media.media_type === 'video'),
+          promotionTierRank: propertyPromotionRanks.get(property.id) ?? 0,
           featuredUntil: property.featured_until,
           imageUrl: (() => {
             const path = firstImagePath(property.rental_property_media)
@@ -188,6 +209,12 @@ function SearchContent() {
           href: `/stalls/${space.id}`,
           category: space.category,
           trustLabel: 'Approved space',
+          details: [
+            'Vacant',
+            ...(space.size_sqft ? [`${space.size_sqft} sq. ft.`] : []),
+          ],
+          hasVideo: space.stall_media.some((media) => media.media_type === 'video'),
+          promotionTierRank: spacePromotionRanks.get(space.id) ?? 0,
           featuredUntil: space.featured_until,
           imageUrl: (() => {
             const path = firstImagePath(space.stall_media)
@@ -205,6 +232,7 @@ function SearchContent() {
           href: `/services/${service.id}`,
           category: getHomeServiceCategoryLabel(service.category),
           trustLabel: 'Verified provider',
+          promotionTierRank: 0,
           imageUrl: (() => {
             const path = serviceImageById.get(service.id)
             return path ? serviceImageUrls.get(path) : undefined
@@ -223,6 +251,7 @@ function SearchContent() {
           href: '/jobs',
           category: `${job.category.replaceAll('_', ' ')} · ${job.employment_type.replaceAll('_', ' ')}`,
           trustLabel: 'Open position',
+          promotionTierRank: 0,
           priceAmount: job.pay_min ?? job.pay_max,
           price: job.pay_min === null && job.pay_max === null
             ? null
@@ -252,6 +281,7 @@ function SearchContent() {
           href: `/directory?department=${listing.department}&q=${encodeURIComponent(term)}`,
           category: `${departmentLabels[listing.department] ?? 'Local listing'} · ${listing.category}`,
           trustLabel: 'Approved listing',
+          promotionTierRank: 0,
           priceAmount: listing.price,
           price: listing.price === null
             ? null
@@ -282,7 +312,8 @@ function SearchContent() {
       return [...filteredResults].sort((a, b) => {
         const aFeatured = currentTime !== null && a.featuredUntil ? new Date(a.featuredUntil).getTime() > currentTime : false
         const bFeatured = currentTime !== null && b.featuredUntil ? new Date(b.featuredUntil).getTime() > currentTime : false
-        return Number(bFeatured) - Number(aFeatured)
+        return b.promotionTierRank - a.promotionTierRank
+          || Number(bFeatured) - Number(aFeatured)
       })
     }
     return [...filteredResults].sort((a, b) => {
@@ -371,27 +402,42 @@ function SearchContent() {
             : error ? <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-800">{error}</p>
               : filteredResults.length === 0 ? <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center"><h2 className="text-xl font-bold">No matching listings yet</h2><p className="mt-2 text-slate-600">Try a different search or county. New departments will join this search as MTAA grows.</p></div>
                   : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visibleResults.map((result) => (
-              <article key={`${result.department}-${result.id}`} className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                {result.imageUrl && (
-                  <div className="-mx-5 -mt-5 mb-4 overflow-hidden bg-slate-100">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={result.imageUrl} alt={result.title} loading="lazy" className="aspect-[16/9] w-full object-cover" />
+              <article key={`${result.department}-${result.id}`} className="group flex flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-1 hover:border-emerald-200 hover:shadow-xl">
+                <div className="relative aspect-[16/10] overflow-hidden bg-gradient-to-br from-emerald-100 via-lime-50 to-teal-100">
+                  {result.imageUrl && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={result.imageUrl} alt={result.title} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                  )}
+                  <span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold capitalize text-emerald-950 shadow-sm">
+                    {result.department === 'property' ? 'Home & land' : result.department === 'space' ? 'Business space' : result.department === 'service' ? 'Service' : result.department === 'job' ? 'Job' : 'Everyday listing'}
+                  </span>
+                  {currentTime !== null && result.featuredUntil && new Date(result.featuredUntil).getTime() > currentTime && (
+                    <span className="absolute right-3 top-3 rounded-full bg-lime-300 px-3 py-1 text-xs font-bold text-emerald-950 shadow-sm">Featured</span>
+                  )}
+                  {result.hasVideo && <span className="absolute bottom-3 left-3 rounded-full bg-slate-950/75 px-3 py-1 text-xs font-semibold text-white">Video tour available</span>}
+                </div>
+                <div className="flex flex-1 flex-col p-5">
+                  <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">{result.category}</p>
+                  <h2 className="mt-2 line-clamp-2 text-xl font-bold leading-snug text-slate-950">{result.title}</h2>
+                  <p className="mt-2 flex items-start gap-2 text-sm text-slate-600">
+                    <span aria-hidden="true">⌖</span>
+                    <span className="line-clamp-2">{result.location || 'Kenya'}</span>
+                  </p>
+                  <p className="mt-4 text-2xl font-black tracking-tight text-emerald-950">{result.price ?? 'Contact for price'}</p>
+                  {result.details && result.details.length > 0 && (
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {result.details.map((detail) => <span key={detail} className="rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-950">{detail}</span>)}
+                    </div>
+                  )}
+                  <p className="mt-4 line-clamp-3 flex-1 text-sm leading-6 text-slate-600">{result.description || 'Contact the lister for more information about this listing.'}</p>
+                  <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                    <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">{result.trustLabel}</span>
+                    <Link href={result.href} className="inline-flex items-center gap-2 rounded-xl bg-emerald-800 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-900">
+                      View details <span aria-hidden="true">→</span>
+                    </Link>
                   </div>
-                )}
-                      <div className="flex items-start justify-between gap-3">
-                        <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold capitalize text-emerald-900">{result.department === 'property' ? 'Home & land' : result.department === 'space' ? 'Business space' : result.department === 'service' ? 'Service' : result.department === 'job' ? 'Job' : 'Everyday listing'}</span>
-                        {currentTime !== null && result.featuredUntil && new Date(result.featuredUntil).getTime() > currentTime && <span className="rounded-full bg-lime-100 px-3 py-1 text-xs font-bold text-emerald-900">Featured</span>}
-                        {result.price && <span className="text-right text-sm font-bold text-emerald-900">{result.price}</span>}
-                      </div>
-                      <h2 className="mt-4 text-xl font-bold">{result.title}</h2>
-                      <p className="mt-1 text-sm font-semibold capitalize text-slate-600">{result.category}</p>
-                      <p className="mt-3 line-clamp-3 text-sm leading-6 text-slate-600">{result.description}</p>
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm text-slate-500">{result.location || 'Kenya'}</p>
-                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{result.trustLabel}</span>
-                      </div>
-                      <Link href={result.href} className="mt-5 inline-flex self-start rounded-lg bg-emerald-800 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-900">View details</Link>
-                    </article>
+                </div>
+              </article>
                   ))}
                     {pageCount > 1 && <nav aria-label="Search result pages" className="col-span-full flex items-center justify-center gap-3">
                       <button type="button" disabled={visiblePage === 1} onClick={() => setPage((current) => current - 1)} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50">Previous</button>

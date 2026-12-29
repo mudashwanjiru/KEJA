@@ -8,9 +8,9 @@ import { getSubscriptionErrorMessage } from '@/lib/subscription'
 import { getErrorMessage } from '@/lib/errors'
 import {
   getStallMediaValidationError,
-  MAX_STALL_MEDIA_FILES,
   uploadStallMedia,
 } from '@/lib/stallMedia'
+import { MAX_LISTING_PHOTOS, MAX_LISTING_VIDEOS } from '@/lib/listingMedia'
 import { KENYA_COUNTIES } from '@/lib/kenyaLocations'
 import KejaMap from '@/lib/KejaMap'
 
@@ -346,7 +346,7 @@ export default function PostStallPage() {
           </div>
 
           <div>
-            <label htmlFor="stall-media" className="mb-1 block text-sm font-semibold">Photos and videos (up to {MAX_STALL_MEDIA_FILES}, 50 MB each)</label>
+            <label htmlFor="stall-media" className="mb-1 block text-sm font-semibold">Photos (up to {MAX_LISTING_PHOTOS}) and videos (up to {MAX_LISTING_VIDEOS}, 50 MB each)</label>
             <input
               id="stall-media"
               type="file"
@@ -359,6 +359,10 @@ export default function PostStallPage() {
                 if (validationError) {
                   setHasError(true)
                   setMessage(validationError)
+                  event.currentTarget.value = ''
+                } else {
+                  setHasError(false)
+                  setMessage('')
                 }
               }}
               className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"

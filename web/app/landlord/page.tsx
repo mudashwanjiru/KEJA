@@ -11,12 +11,13 @@ import {
   getSubscriptionPromotionBalance,
   type SubscriptionPromotionBalance,
 } from '@/lib/subscriptionPromotions'
+import {
+  getListingMediaValidationError,
+  MAX_LISTING_PHOTOS,
+  MAX_LISTING_VIDEOS,
+} from '@/lib/listingMedia'
 import { useKejaLanguage } from '@/lib/language'
 import KejaMap from '@/lib/KejaMap'
-
-const MEDIA_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'])
-const MAX_FILE_SIZE = 50 * 1024 * 1024
-const MAX_MEDIA_FILES = 12
 
 interface ManagedProperty {
   id: string
@@ -387,14 +388,9 @@ export default function ResidentialLandlordDashboard() {
       setHasError(true)
       return
     }
-    if (mediaFiles.length > MAX_MEDIA_FILES) {
-      setMessage(`Choose no more than ${MAX_MEDIA_FILES} photos or videos.`)
-      setHasError(true)
-      return
-    }
-    const invalidFile = mediaFiles.find((file) => !MEDIA_TYPES.has(file.type) || file.size > MAX_FILE_SIZE)
-    if (invalidFile) {
-      setMessage(`${invalidFile.name} is unsupported or exceeds 50 MB.`)
+    const mediaValidationError = getListingMediaValidationError(mediaFiles)
+    if (mediaValidationError) {
+      setMessage(mediaValidationError)
       setHasError(true)
       return
     }
@@ -1001,7 +997,14 @@ export default function ResidentialLandlordDashboard() {
                 <label key={label as string} className="flex items-center gap-2"><input type="checkbox" checked={checked as boolean} onChange={(event) => (setter as (value: boolean) => void)(event.target.checked)} />{label as string}</label>
               ))}
             </fieldset>
-            <label className="block text-sm font-medium">Photos/videos (up to {MAX_MEDIA_FILES}, 50 MB each)<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" multiple onChange={(event) => setMediaFiles(Array.from(event.target.files ?? []))} className="mt-1 block w-full text-sm" /></label>
+            <label className="block text-sm font-medium">Photos (up to {MAX_LISTING_PHOTOS}) and videos (up to {MAX_LISTING_VIDEOS}, 50 MB each)<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" multiple onChange={(event) => {
+              const files = Array.from(event.target.files ?? [])
+              const validationError = getListingMediaValidationError(files)
+              setMediaFiles(validationError ? [] : files)
+              setMessage(validationError ?? '')
+              setHasError(Boolean(validationError))
+              if (validationError) event.currentTarget.value = ''
+            }} className="mt-1 block w-full text-sm" /></label>
             <section className="space-y-3 border-t border-slate-100 pt-4">
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-sm font-semibold">Nearby services (optional)</h3>

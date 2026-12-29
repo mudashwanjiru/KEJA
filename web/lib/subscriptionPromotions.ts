@@ -15,6 +15,35 @@ export interface SubscriptionPromotionClaim {
   remaining: number
 }
 
+export async function getPublicListingPromotionRanks(
+  listingType: 'property' | 'stall',
+  listingIds: string[],
+): Promise<Map<string, number>> {
+  if (listingIds.length === 0) return new Map()
+
+  const { data, error } = await supabase.rpc('get_public_listing_promotion_ranks', {
+    p_listing_type: listingType,
+    p_listing_ids: [...new Set(listingIds)],
+  })
+  if (error) throw error
+  if (!Array.isArray(data)) throw new Error('Could not read listing promotion ranks.')
+
+  const ranks = new Map<string, number>()
+  for (const row of data) {
+    if (
+      !isRecord(row)
+      || typeof row.listing_id !== 'string'
+      || !Number.isInteger(row.tier_rank)
+      || Number(row.tier_rank) < 1
+      || Number(row.tier_rank) > 3
+    ) {
+      throw new Error('The listing promotion ranks returned an invalid response.')
+    }
+    ranks.set(row.listing_id, Number(row.tier_rank))
+  }
+  return ranks
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

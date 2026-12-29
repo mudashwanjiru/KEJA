@@ -1,24 +1,18 @@
 import { supabase } from '@/lib/supabase'
+import {
+  getListingMediaValidationError,
+  LISTING_MEDIA_TYPES,
+  MAX_LISTING_MEDIA_FILES,
+  MAX_LISTING_MEDIA_FILE_SIZE,
+} from '@/lib/listingMedia'
 
-export const STALL_MEDIA_TYPES = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'video/mp4',
-  'video/webm',
-])
-export const MAX_STALL_MEDIA_FILES = 12
-export const MAX_STALL_MEDIA_FILE_SIZE = 50 * 1024 * 1024
+export const STALL_MEDIA_TYPES = LISTING_MEDIA_TYPES
+export const MAX_STALL_MEDIA_FILES = MAX_LISTING_MEDIA_FILES
+export const MAX_STALL_MEDIA_FILE_SIZE = MAX_LISTING_MEDIA_FILE_SIZE
 const STALL_MEDIA_BUCKET = 'commercial-stall-media'
 
 export function getStallMediaValidationError(files: File[]): string | null {
-  if (files.length > MAX_STALL_MEDIA_FILES) {
-    return `Choose no more than ${MAX_STALL_MEDIA_FILES} photos or videos.`
-  }
-  const invalidFile = files.find((file) => (
-    !STALL_MEDIA_TYPES.has(file.type) || file.size > MAX_STALL_MEDIA_FILE_SIZE
-  ))
-  return invalidFile ? `${invalidFile.name} is unsupported or exceeds 50 MB.` : null
+  return getListingMediaValidationError(files)
 }
 
 export async function uploadStallMedia(

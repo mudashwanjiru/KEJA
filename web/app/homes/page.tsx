@@ -11,6 +11,7 @@ import PropertySearchAreaPicker from '@/lib/PropertySearchAreaPicker'
 import { isListingStale } from '@/lib/listingFreshness'
 import { useKejaLanguage } from '@/lib/language'
 import { useLowDataMode } from '@/lib/LowDataMode'
+import { getPublicListingPromotionRanks } from '@/lib/subscriptionPromotions'
 
 interface NearbyService {
   category: string
@@ -54,6 +55,7 @@ interface ResidentialProperty {
   listing_status: string
   verification_status: string
   featured_until: string | null
+  promotionTierRank: number
   rental_property_media: Array<{ storage_path: string; media_type: 'image' | 'video' }>
   property_nearby_services: NearbyService[]
   rental_property_reviews: Array<{ rating: number }>
@@ -194,10 +196,18 @@ export default function HomesMarketplacePage() {
         if (error) throw error
         if (favoriteResult.error) throw favoriteResult.error
 
-        const rows = ((data ?? []) as unknown as ResidentialProperty[]).sort((a, b) => {
+        const promotionRanks = await getPublicListingPromotionRanks(
+          'property',
+          (data ?? []).map((property) => property.id),
+        )
+        const rows = ((data ?? []) as unknown as ResidentialProperty[]).map((property) => ({
+          ...property,
+          promotionTierRank: promotionRanks.get(property.id) ?? 0,
+        })).sort((a, b) => {
           const aFeatured = a.featured_until ? new Date(a.featured_until).getTime() > Date.now() : false
           const bFeatured = b.featured_until ? new Date(b.featured_until).getTime() > Date.now() : false
-          return Number(bFeatured) - Number(aFeatured)
+          return b.promotionTierRank - a.promotionTierRank
+            || Number(bFeatured) - Number(aFeatured)
             || new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
         })
         const coverPaths = rows.map((property) =>
@@ -379,8 +389,11 @@ export default function HomesMarketplacePage() {
           : property.sale_price ?? Number.POSITIVE_INFINITY
       return (getPrice(a) - getPrice(b)) * (sortOrder === 'price_asc' ? 1 : -1)
     }
-    return 0
-  }), [filteredProperties, listingType, sortOrder])
+    const aFeatured = currentTime !== null && a.featured_until ? new Date(a.featured_until).getTime() > currentTime : false
+    const bFeatured = currentTime !== null && b.featured_until ? new Date(b.featured_until).getTime() > currentTime : false
+    return b.promotionTierRank - a.promotionTierRank
+      || Number(bFeatured) - Number(aFeatured)
+  }), [currentTime, filteredProperties, listingType, sortOrder])
 
   const useCurrentLocation = () => {
     setActionMessage('')
