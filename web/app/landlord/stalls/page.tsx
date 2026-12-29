@@ -7,6 +7,7 @@ import { getErrorMessage } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 import KejaMap from '@/lib/KejaMap'
 import { isListingStale, LISTING_CONFIRMATION_INTERVAL_DAYS } from '@/lib/listingFreshness'
+import AutomatedPublicationNotice from '@/lib/AutomatedPublicationNotice'
 import {
   claimSubscriptionListingPromotion,
   getSubscriptionPromotionBalance,
@@ -20,6 +21,7 @@ interface Stall {
   size_sqft: number | null
   status: string
   review_status: string
+  auto_published_at: string | null
   location_label: string
   county: string | null
   town: string | null
@@ -70,7 +72,7 @@ export default function CommercialLandlordDashboard() {
     try {
       const { data: stallRows, error: stallError } = await supabase
         .from('stalls')
-        .select('id,stall_number,monthly_rent,size_sqft,status,review_status,location_label,county,town,category,featured_until,last_confirmed_at')
+        .select('id,stall_number,monthly_rent,size_sqft,status,review_status,auto_published_at,location_label,county,town,category,featured_until,last_confirmed_at')
         .eq('owner_id', ownerId)
         .order('stall_number')
       if (stallError) throw stallError
@@ -284,7 +286,7 @@ export default function CommercialLandlordDashboard() {
                   <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                     <div>
                       <h2 className="text-2xl font-bold">Your listings</h2>
-                      <p className="mt-1 text-sm text-slate-600">Listings remain private until approved by a reviewer.</p>
+                      <p className="mt-1 text-sm text-slate-600">Complete listings publish after automated checks; possible exact duplicates remain in review.</p>
                       {promotionBalance && promotionBalance.allowance > 0 && (
                         <p className="mt-1 text-sm font-medium text-amber-800">
                           {promotionBalance.remaining} included 30-day boost{promotionBalance.remaining === 1 ? '' : 's'} left this subscription month.
@@ -296,7 +298,7 @@ export default function CommercialLandlordDashboard() {
                   {stalls.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center">
                       <p className="font-semibold">No commercial spaces yet</p>
-                      <p className="mt-2 text-sm text-slate-600">Submit your first stall for review to get started.</p>
+                      <p className="mt-2 text-sm text-slate-600">Add a complete stall listing to publish it after automated checks.</p>
                       <Link href="/post" className="mt-4 inline-block font-semibold text-blue-700 hover:underline">Post a stall &rarr;</Link>
                     </div>
                   ) : (
@@ -312,7 +314,7 @@ export default function CommercialLandlordDashboard() {
                               <td className="px-4 py-4 text-slate-600">{[stall.location_label, stall.town, stall.county].filter(Boolean).join(', ')}</td>
                               <td className="px-4 py-4 font-semibold">{formatKes(stall.monthly_rent)} / mo</td>
                               <td className="px-4 py-4 capitalize text-slate-600">{stall.status}</td>
-                              <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${stall.review_status === 'approved' ? 'bg-emerald-100 text-emerald-800' : stall.review_status === 'rejected' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'}`}>{stall.review_status}</span></td>
+                              <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${stall.review_status === 'approved' ? 'bg-emerald-100 text-emerald-800' : stall.review_status === 'rejected' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'}`}>{stall.review_status}</span><AutomatedPublicationNotice publishedAt={stall.auto_published_at} /></td>
                               <td className="space-y-2 px-4 py-4">
                                 {isListingStale(stall.last_confirmed_at) ? (
                                   <>

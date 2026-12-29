@@ -18,6 +18,7 @@ import {
 import { publicSupabase, supabase } from '@/lib/supabase'
 import { addCommerceCartItem, type CommerceDepartment, useCommerceCart } from '@/lib/commerceCart'
 import PublicHeader from '@/lib/PublicHeader'
+import AutomatedPublicationNotice from '@/lib/AutomatedPublicationNotice'
 
 const DEPARTMENTS = [
   { value: 'marketplace', label: 'Shopping & household goods', icon: '▦', priceLabel: 'Price (KSh, optional)', unitLabel: 'Price unit', units: ['each', 'set', 'kg', 'litre', 'bag', ''] },
@@ -100,6 +101,7 @@ interface DirectoryListing {
   stock_quantity: number | null
   website_url: string | null
   status: 'pending' | 'approved' | 'rejected'
+  auto_published_at: string | null
   created_at: string
   media: PostMediaItem[]
 }
@@ -164,7 +166,7 @@ function DirectoryContent() {
     let active = true
     async function loadListings(client: typeof supabase) {
       let request = client.from('keja_directory_listings')
-        .select('id,department,title,category,description,county,town,contact_name,contact_phone,price,price_unit,stock_quantity,website_url,status,created_at')
+        .select('id,department,title,category,description,county,town,contact_name,contact_phone,price,price_unit,stock_quantity,website_url,status,auto_published_at,created_at')
         .order('created_at', { ascending: false })
         .limit(300)
       if (department !== 'all') request = request.eq('department', department)
@@ -279,11 +281,13 @@ function DirectoryContent() {
         price_unit: priceUnit,
         ...(department === 'marketplace' && stockQuantity !== '' ? { stock_quantity: Number(stockQuantity) } : {}),
         website_url: websiteUrl.trim() || null,
-      }).select('id').single()
+      }).select('id,status,auto_published_at').single()
       if (error) throw error
       submittedListingId = listing.id
       await uploadPostMedia(user.id, { column: 'listing_id', id: listing.id }, mediaFiles)
-      setNotice('Your listing was submitted for review. It will appear publicly after approval.')
+      setNotice(listing.auto_published_at
+        ? 'Listing published. Automated checks passed; it has not been independently verified.'
+        : 'Listing held for review because it may duplicate an existing listing.')
       setTitle('')
       setCategory('')
       setDescription('')
@@ -455,7 +459,7 @@ function DirectoryContent() {
 
         {showForm && <section className="mt-6 rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm sm:p-7">
           <h3 className="text-xl font-bold">Submit a local listing</h3>
-          {!user ? <div className="mt-3"><p className="text-sm text-slate-600">Sign in to submit a listing. Submissions are reviewed before being shown publicly.</p><Link href="/dashboard" className="mt-4 inline-flex rounded-lg bg-emerald-800 px-4 py-2.5 font-bold text-white hover:bg-emerald-900">Sign in or create account</Link></div>
+          {!user ? <div className="mt-3"><p className="text-sm text-slate-600">Sign in to submit a listing. Complete listings publish after automated checks; possible exact duplicates are held for review.</p><Link href="/dashboard" className="mt-4 inline-flex rounded-lg bg-emerald-800 px-4 py-2.5 font-bold text-white hover:bg-emerald-900">Sign in or create account</Link></div>
             : department === 'all' ? <p className="mt-3 text-sm text-slate-600">Select one department above before adding a listing.</p>
               : <form onSubmit={submitListing} className="mt-5 grid gap-4 sm:grid-cols-2">
                 <label className="text-sm font-semibold">Department<input disabled value={activeDepartment?.label ?? ''} className="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 font-normal" /></label>
@@ -479,7 +483,7 @@ function DirectoryContent() {
                     }
                   }} />
                 </div>
-                <button disabled={saving} className="rounded-xl bg-emerald-800 px-5 py-3 font-bold text-white hover:bg-emerald-900 disabled:opacity-60 sm:col-span-2">{saving ? 'Submitting…' : 'Submit for review'}</button>
+                <button disabled={saving} className="rounded-xl bg-emerald-800 px-5 py-3 font-bold text-white hover:bg-emerald-900 disabled:opacity-60 sm:col-span-2">{saving ? 'Submitting…' : 'Publish listing'}</button>
               </form>}
         </section>}
 
@@ -495,6 +499,7 @@ function DirectoryContent() {
                 <p className="mt-4 text-xs font-bold uppercase tracking-wide text-emerald-800">{listing.category}</p>
                 <h3 className="mt-1 text-xl font-bold">{listing.title}</h3>
                 <p className="mt-2 text-sm text-slate-500">{listing.town}, {listing.county}</p>
+                <AutomatedPublicationNotice publishedAt={listing.auto_published_at} />
                 <PostMediaGallery items={listing.media} />
                 <p className="mt-4 line-clamp-4 flex-1 whitespace-pre-wrap text-sm leading-6 text-slate-700">{listing.description}</p>
                 {listing.price !== null && <p className="mt-4 font-bold text-emerald-900">KSh {Number(listing.price).toLocaleString('en-KE')}{listing.price_unit ? ` / ${listing.price_unit}` : ''}</p>}

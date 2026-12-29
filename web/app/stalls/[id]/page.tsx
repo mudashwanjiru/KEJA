@@ -7,6 +7,7 @@ import type { User } from '@supabase/supabase-js'
 import { getErrorMessage } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 import PublicHeader from '@/lib/PublicHeader'
+import AutomatedPublicationNotice from '@/lib/AutomatedPublicationNotice'
 import { isListingStale } from '@/lib/listingFreshness'
 import { useKejaLanguage } from '@/lib/language'
 
@@ -16,6 +17,7 @@ interface Stall {
   monthly_rent: number
   size_sqft: number | null
   status: string
+  auto_published_at: string | null
   location_label: string
   county: string | null
   town: string | null
@@ -67,7 +69,7 @@ function StallDetailContent() {
       try {
         const [{ data, error }, { data: authData, error: authError }] = await Promise.all([
           supabase.from('stalls')
-            .select('id,stall_number,monthly_rent,size_sqft,status,location_label,county,town,category,description,featured_until,last_confirmed_at')
+            .select('id,stall_number,monthly_rent,size_sqft,status,auto_published_at,location_label,county,town,category,description,featured_until,last_confirmed_at')
             .eq('id', id)
             .maybeSingle(),
           supabase.auth.getUser(),
@@ -244,6 +246,7 @@ function StallDetailContent() {
                   <p className="mt-3 whitespace-pre-wrap leading-7 text-slate-600">
                     {stall.description || 'Contact the landlord to learn more about this commercial space.'}
                   </p>
+                  <AutomatedPublicationNotice publishedAt={stall.auto_published_at} />
                 </section>
               </div>
             </div>

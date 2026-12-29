@@ -12,6 +12,7 @@ import { isListingStale } from '@/lib/listingFreshness'
 import { useKejaLanguage } from '@/lib/language'
 import { useLowDataMode } from '@/lib/LowDataMode'
 import { getPublicListingPromotionRanks } from '@/lib/subscriptionPromotions'
+import AutomatedPublicationNotice from '@/lib/AutomatedPublicationNotice'
 
 interface NearbyService {
   category: string
@@ -54,6 +55,7 @@ interface ResidentialProperty {
   ward: string | null
   listing_status: string
   verification_status: string
+  auto_published_at: string | null
   featured_until: string | null
   promotionTierRank: number
   rental_property_media: Array<{ storage_path: string; media_type: 'image' | 'video' }>
@@ -181,7 +183,7 @@ export default function HomesMarketplacePage() {
         let listingsQuery = supabase.from('rental_properties').select(`
             id,created_at,title,listing_type,property_type,monthly_rent,sale_price,nightly_price,land_size_acres,commercial_use,bedrooms,bathrooms,
             size_sqm,parking_spaces,water_available,electricity_available,internet_available,pets_allowed,furnished,available_date,location_label,county,town,ward,
-            listing_status,verification_status,featured_until,last_confirmed_at,
+            listing_status,verification_status,auto_published_at,featured_until,last_confirmed_at,
             rental_property_media(storage_path,media_type),
             property_nearby_services(category,name,distance_m),
             public_rental_property_reviews(rating)
@@ -725,6 +727,7 @@ export default function HomesMarketplacePage() {
                             <button type="button" onClick={() => void toggleFavorite(property.id)} aria-pressed={favorites.has(property.id)} aria-label={favorites.has(property.id) ? 'Remove saved property' : 'Save property'} className="grid size-10 shrink-0 place-items-center rounded-full border border-slate-200 text-xl text-rose-600 transition hover:border-rose-200 hover:bg-rose-50">{favorites.has(property.id) ? '♥' : '♡'}</button>
                           </div>
                           <p className="mt-3 text-xl font-extrabold text-emerald-900">{price === null ? 'Price on request' : formatKes(price)}{property.listing_type === 'rent' ? <span className="text-xs font-medium text-slate-500"> / month</span> : property.listing_type === 'short_stay' ? <span className="text-xs font-medium text-slate-500"> / night</span> : null}</p>
+                          <AutomatedPublicationNotice publishedAt={property.auto_published_at} />
                           {property.property_type === 'land' ? <p className="mt-2 text-sm text-slate-700">{property.land_size_acres ? `${property.land_size_acres} acres` : 'Land size not listed'}</p>
                             : property.property_type === 'commercial' ? <p className="mt-2 text-sm text-slate-700">{property.commercial_use || 'Commercial property'}</p>
                               : <p className="mt-2 text-sm text-slate-700">{property.bedrooms} beds · {property.bathrooms} baths · {property.size_sqm ? `${property.size_sqm} m²` : 'Size not listed'}</p>}
@@ -734,7 +737,7 @@ export default function HomesMarketplacePage() {
                           <div className="mt-4 flex items-center justify-between gap-3">
                             <Link href={`/properties/${property.id}`} className="rounded-lg bg-emerald-800 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-900">View property</Link>
                             <label className="text-xs text-slate-600"><input type="checkbox" checked={comparison.has(property.id)} onChange={() => changeComparison(property.id)} className="mr-1 accent-emerald-800" />Compare</label>
-                            {property.verification_status === 'verified' && <span className="text-xs font-semibold text-emerald-700">✓ Verified</span>}
+                            {property.verification_status === 'verified' && !property.auto_published_at && <span className="text-xs font-semibold text-emerald-700">✓ Verified</span>}
                           </div>
                         </div>
                       </article>

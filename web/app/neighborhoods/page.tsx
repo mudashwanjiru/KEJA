@@ -13,6 +13,7 @@ import {
 } from '@/lib/postMedia'
 import { supabase } from '@/lib/supabase'
 import PublicHeader from '@/lib/PublicHeader'
+import AutomatedPublicationNotice from '@/lib/AutomatedPublicationNotice'
 
 interface Place {
   id: string
@@ -25,6 +26,7 @@ interface Place {
   website_url: string | null
   contact_phone: string | null
   status: string
+  auto_published_at: string | null
   submitted_by?: string | null
   media: PostMediaItem[]
 }
@@ -37,6 +39,7 @@ interface Notice {
   town: string
   event_date: string | null
   expires_at: string | null
+  auto_published_at: string | null
   media: PostMediaItem[]
 }
 
@@ -72,7 +75,7 @@ export default function NeighborhoodGuidePage() {
   const [hasError, setHasError] = useState(false)
 
   const load = useCallback(async (admin: boolean) => {
-    let query = supabase.from('neighborhood_places').select('id,name,category,description,county,town,area,website_url,contact_phone,status').order('name').limit(500)
+    let query = supabase.from('neighborhood_places').select('id,name,category,description,county,town,area,website_url,contact_phone,status,auto_published_at').order('name').limit(500)
     if (county) query = query.eq('county', county)
     if (categoryFilter) query = query.eq('category', categoryFilter)
     const { data, error } = await query
@@ -99,7 +102,7 @@ export default function NeighborhoodGuidePage() {
     }))
     setPlaces(admin ? placesWithMedia : placesWithMedia.filter((place) => place.status === 'approved'))
     let noticeQuery = supabase.from('neighborhood_notices')
-      .select('id,title,body,county,town,event_date,expires_at')
+      .select('id,title,body,county,town,event_date,expires_at,auto_published_at')
       .order('event_date', { ascending: true })
       .limit(100)
     if (county) noticeQuery = noticeQuery.eq('county', county)
@@ -181,7 +184,7 @@ export default function NeighborhoodGuidePage() {
         area: area.trim(),
         website_url: website.trim() || null,
         contact_phone: phone.trim() || null,
-      }).select('id').single()
+      }).select('id,status,auto_published_at').single()
       if (error) throw error
       submittedPlaceId = place.id
       await uploadPostMedia(userId, { column: 'place_id', id: place.id }, placeMediaFiles)
@@ -191,7 +194,9 @@ export default function NeighborhoodGuidePage() {
       setWebsite('')
       setPhone('')
       setPlaceMediaFiles([])
-      setMessage('Place suggested for review. It will appear in the guide after approval.')
+      setMessage(place.auto_published_at
+        ? 'Place published. Automated checks passed; it has not been independently verified.'
+        : 'Place held for review because it may duplicate an existing suggestion.')
     } catch (error) {
       setMessage(submittedPlaceId
         ? `Your place was submitted, but its photos/videos could not be uploaded: ${getErrorMessage(error)}`
@@ -226,7 +231,7 @@ export default function NeighborhoodGuidePage() {
         town: noticeTown.trim(),
         event_date: eventDate || null,
         expires_at: expiresAt || null,
-      }).select('id').single()
+      }).select('id,status,auto_published_at').single()
       if (error) throw error
       submittedNoticeId = notice.id
       await uploadPostMedia(userId, { column: 'notice_id', id: notice.id }, noticeMediaFiles)
@@ -235,7 +240,9 @@ export default function NeighborhoodGuidePage() {
       setEventDate('')
       setExpiresAt('')
       setNoticeMediaFiles([])
-      setMessage('Notice submitted for moderator review.')
+      setMessage(notice.auto_published_at
+        ? 'Notice published. Automated checks passed; it has not been independently verified.'
+        : 'Notice held for moderator review because it may duplicate an existing notice.')
       await load(isAdmin)
     } catch (error) {
       setMessage(submittedNoticeId
@@ -266,9 +273,9 @@ export default function NeighborhoodGuidePage() {
     <section className="mx-auto max-w-6xl px-5 py-9"><h1 className="text-3xl font-extrabold">Neighborhood guide</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">Explore community places, essential services, transport, schools, health facilities and recreation. Information is community-submitted and should be confirmed directly; MTAA does not guarantee availability or quality.</p>
       {message && <p role={hasError ? 'alert' : 'status'} className={`mt-4 rounded-lg p-3 text-sm ${hasError ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-800'}`}>{message}</p>}
       <div className="mt-5 grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-3"><label className="text-sm font-medium">County<select value={county} onChange={(event) => setCounty(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2"><option value="">All counties</option>{KENYA_COUNTIES.map((value) => <option key={value}>{value}</option>)}</select></label><label className="text-sm font-medium">Category<select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2"><option value="">All categories</option>{PLACE_CATEGORIES.map((value) => <option key={value} value={value}>{value.replaceAll('_', ' ')}</option>)}</select></label><label className="text-sm font-medium">Town or area<input value={townFilter} onChange={(event) => setTownFilter(event.target.value)} placeholder="Search nearby places" className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label></div>
-      {loading ? <p className="py-10 text-center text-slate-600">Loading guide…</p> : visiblePlaces.length === 0 ? <p className="mt-5 rounded-xl border border-slate-200 bg-white p-8 text-slate-600">No approved places match these filters. Help build the guide by suggesting a place.</p> : <div className="mt-5 grid gap-4 md:grid-cols-2">{visiblePlaces.map((place) => <article key={place.id} className="rounded-xl border border-slate-200 bg-white p-5"><div className="flex justify-between gap-3"><div><p className="text-xs font-bold uppercase text-blue-700">{place.category.replaceAll('_', ' ')}</p><h2 className="mt-1 text-xl font-bold">{place.name}</h2></div>{isAdmin && <span className="text-xs capitalize text-slate-500">{place.status}</span>}</div><p className="mt-2 text-sm text-slate-600">{place.area ? `${place.area}, ` : ''}{place.town}, {place.county}</p><PostMediaGallery items={place.media} />{place.description && <p className="mt-3 text-sm leading-6">{place.description}</p>}<div className="mt-3 flex gap-4 text-sm">{place.website_url && <a className="text-blue-700 underline" href={place.website_url} target="_blank" rel="noopener noreferrer">Website</a>}{place.contact_phone && <a className="text-blue-700 underline" href={`tel:${place.contact_phone}`}>Call</a>}</div>{isAdmin && place.status === 'pending' && <div className="mt-3 flex gap-2"><button onClick={() => void moderate(place, 'approved')} className="rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white">Approve</button><button onClick={() => void moderate(place, 'rejected')} className="rounded-md bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white">Reject</button></div>}</article>)}</div>}
-      <section className="mt-8 rounded-xl border border-slate-200 bg-white p-5"><h2 className="text-xl font-bold">Community notices</h2><p className="mt-1 text-sm text-slate-600">Local events and notices are reviewed before appearing here.</p>{notices.length === 0 ? <p className="mt-3 text-sm text-slate-600">No current notices.</p> : <div className="mt-4 grid gap-3 md:grid-cols-2">{notices.filter((notice) => !notice.expires_at || notice.expires_at >= new Date().toISOString().slice(0, 10)).map((notice) => <article key={notice.id} className="rounded-lg border border-slate-200 p-4"><h3 className="font-bold">{notice.title}</h3><p className="mt-1 text-xs text-slate-500">{notice.town}, {notice.county}{notice.event_date ? ` · ${new Date(`${notice.event_date}T00:00:00`).toLocaleDateString()}` : ''}</p><PostMediaGallery items={notice.media} /><p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{notice.body}</p></article>)}</div>}</section>
-      <form onSubmit={(event) => void submitPlace(event)} className="mt-8 space-y-3 rounded-xl border border-slate-200 bg-white p-5"><h2 className="text-xl font-bold">Suggest a place</h2><p className="text-sm text-slate-600">Suggestions are reviewed before public listing.</p><div className="grid gap-3 sm:grid-cols-2"><label className="text-sm font-medium">Place name<input required minLength={2} maxLength={120} value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label><label className="text-sm font-medium">Category<select value={category} onChange={(event) => setCategory(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2">{PLACE_CATEGORIES.map((value) => <option key={value} value={value}>{value.replaceAll('_', ' ')}</option>)}</select></label><label className="text-sm font-medium">County<select required value={newCounty} onChange={(event) => setNewCounty(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2"><option value="">Select county</option>{KENYA_COUNTIES.map((value) => <option key={value}>{value}</option>)}</select></label><label className="text-sm font-medium">Town<input required maxLength={120} value={town} onChange={(event) => setTown(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label><label className="text-sm font-medium">Area (optional)<input maxLength={120} value={area} onChange={(event) => setArea(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label><label className="text-sm font-medium">Website (optional)<input type="url" pattern="https://.*" value={website} onChange={(event) => setWebsite(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label></div><label className="block text-sm font-medium">Description<textarea maxLength={1000} rows={3} value={description} onChange={(event) => setDescription(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label><label className="block text-sm font-medium">Public contact phone (optional)<input type="tel" maxLength={32} value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label><PostMediaPicker files={placeMediaFiles} onChange={(files, error) => { setPlaceMediaFiles(files); if (error) { setMessage(error); setHasError(true) } }} /><button disabled={saving} className="rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white disabled:opacity-50">Submit suggestion</button></form>
+      {loading ? <p className="py-10 text-center text-slate-600">Loading guide…</p> : visiblePlaces.length === 0 ? <p className="mt-5 rounded-xl border border-slate-200 bg-white p-8 text-slate-600">No approved places match these filters. Help build the guide by suggesting a place.</p> : <div className="mt-5 grid gap-4 md:grid-cols-2">{visiblePlaces.map((place) => <article key={place.id} className="rounded-xl border border-slate-200 bg-white p-5"><div className="flex justify-between gap-3"><div><p className="text-xs font-bold uppercase text-blue-700">{place.category.replaceAll('_', ' ')}</p><h2 className="mt-1 text-xl font-bold">{place.name}</h2></div>{isAdmin && <span className="text-xs capitalize text-slate-500">{place.status}</span>}</div><p className="mt-2 text-sm text-slate-600">{place.area ? `${place.area}, ` : ''}{place.town}, {place.county}</p><AutomatedPublicationNotice publishedAt={place.auto_published_at} /><PostMediaGallery items={place.media} />{place.description && <p className="mt-3 text-sm leading-6">{place.description}</p>}<div className="mt-3 flex gap-4 text-sm">{place.website_url && <a className="text-blue-700 underline" href={place.website_url} target="_blank" rel="noopener noreferrer">Website</a>}{place.contact_phone && <a className="text-blue-700 underline" href={`tel:${place.contact_phone}`}>Call</a>}</div>{isAdmin && place.status === 'pending' && <div className="mt-3 flex gap-2"><button onClick={() => void moderate(place, 'approved')} className="rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white">Approve</button><button onClick={() => void moderate(place, 'rejected')} className="rounded-md bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white">Reject</button></div>}</article>)}</div>}
+      <section className="mt-8 rounded-xl border border-slate-200 bg-white p-5"><h2 className="text-xl font-bold">Community notices</h2><p className="mt-1 text-sm text-slate-600">Complete notices publish after automated checks; possible exact duplicates are held for moderator review.</p>{notices.length === 0 ? <p className="mt-3 text-sm text-slate-600">No current notices.</p> : <div className="mt-4 grid gap-3 md:grid-cols-2">{notices.filter((notice) => !notice.expires_at || notice.expires_at >= new Date().toISOString().slice(0, 10)).map((notice) => <article key={notice.id} className="rounded-lg border border-slate-200 p-4"><h3 className="font-bold">{notice.title}</h3><p className="mt-1 text-xs text-slate-500">{notice.town}, {notice.county}{notice.event_date ? ` · ${new Date(`${notice.event_date}T00:00:00`).toLocaleDateString()}` : ''}</p><AutomatedPublicationNotice publishedAt={notice.auto_published_at} /><PostMediaGallery items={notice.media} /><p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{notice.body}</p></article>)}</div>}</section>
+      <form onSubmit={(event) => void submitPlace(event)} className="mt-8 space-y-3 rounded-xl border border-slate-200 bg-white p-5"><h2 className="text-xl font-bold">Suggest a place</h2><p className="text-sm text-slate-600">Complete suggestions publish after automated checks; possible exact duplicates are held for review.</p><div className="grid gap-3 sm:grid-cols-2"><label className="text-sm font-medium">Place name<input required minLength={2} maxLength={120} value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label><label className="text-sm font-medium">Category<select value={category} onChange={(event) => setCategory(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2">{PLACE_CATEGORIES.map((value) => <option key={value} value={value}>{value.replaceAll('_', ' ')}</option>)}</select></label><label className="text-sm font-medium">County<select required value={newCounty} onChange={(event) => setNewCounty(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2"><option value="">Select county</option>{KENYA_COUNTIES.map((value) => <option key={value}>{value}</option>)}</select></label><label className="text-sm font-medium">Town<input required maxLength={120} value={town} onChange={(event) => setTown(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label><label className="text-sm font-medium">Area (optional)<input maxLength={120} value={area} onChange={(event) => setArea(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label><label className="text-sm font-medium">Website (optional)<input type="url" pattern="https://.*" value={website} onChange={(event) => setWebsite(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label></div><label className="block text-sm font-medium">Description<textarea maxLength={1000} rows={3} value={description} onChange={(event) => setDescription(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label><label className="block text-sm font-medium">Public contact phone (optional)<input type="tel" maxLength={32} value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label><PostMediaPicker files={placeMediaFiles} onChange={(files, error) => { setPlaceMediaFiles(files); if (error) { setMessage(error); setHasError(true) } }} /><button disabled={saving} className="rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white disabled:opacity-50">Submit suggestion</button></form>
       <form onSubmit={(event) => void submitNotice(event)} className="mt-5 space-y-3 rounded-xl border border-blue-100 bg-blue-50 p-5"><h2 className="text-xl font-bold">Share a community notice</h2><div className="grid gap-3 sm:grid-cols-2"><label className="text-sm font-medium">Title<input required minLength={5} maxLength={120} value={noticeTitle} onChange={(event) => setNoticeTitle(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label><label className="text-sm font-medium">County<select required value={noticeCounty} onChange={(event) => setNoticeCounty(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2"><option value="">Select county</option>{KENYA_COUNTIES.map((value) => <option key={value}>{value}</option>)}</select></label><label className="text-sm font-medium">Town<input required maxLength={120} value={noticeTown} onChange={(event) => setNoticeTown(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label><label className="text-sm font-medium">Event date (optional)<input type="date" value={eventDate} onChange={(event) => setEventDate(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label><label className="text-sm font-medium">Expires (optional)<input type="date" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label></div><label className="block text-sm font-medium">Notice<textarea required minLength={20} maxLength={2000} rows={3} value={noticeBody} onChange={(event) => setNoticeBody(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label><PostMediaPicker files={noticeMediaFiles} onChange={(files, error) => { setNoticeMediaFiles(files); if (error) { setMessage(error); setHasError(true) } }} /><button disabled={saving} className="rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white disabled:opacity-50">Submit notice</button></form>
     </section>
   </main>

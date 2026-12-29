@@ -12,6 +12,7 @@ import PublicHeader from '@/lib/PublicHeader'
 import PropertyMediaGallery from '@/lib/PropertyMediaGallery'
 import RentalViewingChecklist from '@/lib/RentalViewingChecklist'
 import { SITE_URL } from '@/lib/siteConfig'
+import AutomatedPublicationNotice from '@/lib/AutomatedPublicationNotice'
 
 type MediaType = 'image' | 'video'
 
@@ -89,6 +90,7 @@ interface RentalProperty {
   available_date: string | null
   listing_status: string
   verification_status: string
+  auto_published_at: string | null
   owner_id?: string
   contact_phone: string | null
   tour_url: string | null
@@ -201,7 +203,7 @@ function RentalPropertyPageContent() {
             parking_spaces,water_available,electricity_available,internet_available,
             network_quality,security_features,gated_compound,pets_allowed,furnished,
             floor_label,amenities,building_name,unit_number,location_label,location_precision,available_date,
-            listing_status,verification_status,contact_phone,tour_url,
+            listing_status,verification_status,auto_published_at,contact_phone,tour_url,
             area_livability_score,livability_updated_at,last_confirmed_at,${currentUserId ? 'owner_id,' : ''}
             rental_property_media(id,storage_path,media_type,caption,position),
             property_nearby_services(id,name,category,distance_m)
@@ -592,10 +594,13 @@ function RentalPropertyPageContent() {
                     ? 'bg-blue-100 text-blue-800'
                     : 'bg-slate-200 text-slate-700'
                 }`}>
-                  {property.verification_status === 'verified' ? 'Verified listing' : `${property.verification_status} listing`}
+                  {property.verification_status === 'verified'
+                    ? property.auto_published_at ? 'Published' : 'Verified listing'
+                    : `${property.verification_status} listing`}
                 </span>
               </div>
             </div>
+            <AutomatedPublicationNotice publishedAt={property.auto_published_at} />
 
             {property.rental_property_media.some((media) => Boolean(media.signedUrl)) ? (
               <PropertyMediaGallery media={property.rental_property_media} title={property.title} />

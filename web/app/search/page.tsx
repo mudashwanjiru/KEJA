@@ -9,6 +9,7 @@ import { KENYA_COUNTIES } from '@/lib/kenyaLocations'
 import { supabase } from '@/lib/supabase'
 import PublicHeader from '@/lib/PublicHeader'
 import { getPublicListingPromotionRanks } from '@/lib/subscriptionPromotions'
+import AutomatedPublicationNotice from '@/lib/AutomatedPublicationNotice'
 
 type Department = 'property' | 'space' | 'service' | 'job' | 'directory'
 type DepartmentFilter = 'all' | Department
@@ -28,6 +29,7 @@ interface SearchResult {
   promotionTierRank: number
   featuredUntil?: string | null
   trustLabel: string
+  auto_published_at: string | null
   imageUrl?: string
 }
 
@@ -85,28 +87,28 @@ function SearchContent() {
       try {
         const pattern = `%${term}%`
         let propertyQuery = supabase.from('rental_properties')
-          .select('id,title,description,property_type,listing_type,monthly_rent,sale_price,nightly_price,location_label,county,town,ward,bedrooms,bathrooms,size_sqm,listing_status,verification_status,featured_until,rental_property_media(storage_path,media_type,position)')
+          .select('id,title,description,property_type,listing_type,monthly_rent,sale_price,nightly_price,location_label,county,town,ward,bedrooms,bathrooms,size_sqm,listing_status,verification_status,auto_published_at,featured_until,rental_property_media(storage_path,media_type,position)')
           .eq('verification_status', 'verified')
           .in('listing_status', ['available', 'available_soon', 'occupied'])
           .or(`title.ilike.${pattern},description.ilike.${pattern},location_label.ilike.${pattern},town.ilike.${pattern},ward.ilike.${pattern},county.ilike.${pattern}`)
           .limit(40)
         let spaceQuery = supabase.from('stalls')
-          .select('id,stall_number,monthly_rent,size_sqft,status,location_label,county,town,ward,category,description,featured_until,stall_media(storage_path,media_type,position)')
+          .select('id,stall_number,monthly_rent,size_sqft,status,auto_published_at,location_label,county,town,ward,category,description,featured_until,stall_media(storage_path,media_type,position)')
           .eq('status', 'vacant')
           .or(`stall_number.ilike.${pattern},location_label.ilike.${pattern},town.ilike.${pattern},ward.ilike.${pattern},county.ilike.${pattern},category.ilike.${pattern},description.ilike.${pattern}`)
           .limit(40)
         let serviceQuery = supabase.from('service_providers')
-          .select('id,business_name,category,description,county,town,service_areas,starting_price,verification_status')
+          .select('id,business_name,category,description,county,town,service_areas,starting_price,verification_status,auto_published_at')
           .eq('verification_status', 'verified')
           .or(`business_name.ilike.${pattern},category.ilike.${pattern},description.ilike.${pattern},county.ilike.${pattern},town.ilike.${pattern}`)
           .limit(40)
         let jobQuery = supabase.from('property_jobs')
-          .select('id,title,category,employment_type,description,county,town,pay_min,pay_max,status')
+          .select('id,title,category,employment_type,description,county,town,pay_min,pay_max,status,auto_published_at')
           .eq('status', 'open')
           .or(`title.ilike.${pattern},category.ilike.${pattern},description.ilike.${pattern},county.ilike.${pattern},town.ilike.${pattern}`)
           .limit(40)
         let directoryQuery = supabase.from('keja_directory_listings')
-          .select('id,department,title,category,description,county,town,price,price_unit')
+          .select('id,department,title,category,description,county,town,price,price_unit,auto_published_at')
           .eq('status', 'approved')
           .or(`title.ilike.${pattern},category.ilike.${pattern},description.ilike.${pattern},county.ilike.${pattern},town.ilike.${pattern}`)
           .limit(60)
@@ -176,7 +178,8 @@ function SearchContent() {
           location: [property.location_label, property.ward, property.town, property.county].filter(Boolean).join(', '),
           href: `/properties/${property.id}`,
           category: `${property.property_type} · ${property.listing_type.replace('_', ' ')} · ${property.listing_status === 'available' ? 'vacant' : property.listing_status.replaceAll('_', ' ')}`,
-          trustLabel: 'Verified property',
+          trustLabel: property.auto_published_at ? 'Published' : 'Verified property',
+          auto_published_at: property.auto_published_at,
           details: [
             `${property.bedrooms} ${property.bedrooms === 1 ? 'bedroom' : 'bedrooms'}`,
             `${property.bathrooms} ${property.bathrooms === 1 ? 'bath' : 'baths'}`,
@@ -208,7 +211,8 @@ function SearchContent() {
           location: [space.location_label, space.ward, space.town, space.county].filter(Boolean).join(', '),
           href: `/stalls/${space.id}`,
           category: space.category,
-          trustLabel: 'Approved space',
+          trustLabel: space.auto_published_at ? 'Published' : 'Approved space',
+          auto_published_at: space.auto_published_at,
           details: [
             'Vacant',
             ...(space.size_sqft ? [`${space.size_sqft} sq. ft.`] : []),
@@ -231,7 +235,8 @@ function SearchContent() {
           location: [service.town, service.county].filter(Boolean).join(', '),
           href: `/services/${service.id}`,
           category: getHomeServiceCategoryLabel(service.category),
-          trustLabel: 'Verified provider',
+          trustLabel: service.auto_published_at ? 'Published' : 'Verified provider',
+          auto_published_at: service.auto_published_at,
           promotionTierRank: 0,
           imageUrl: (() => {
             const path = serviceImageById.get(service.id)
@@ -250,7 +255,8 @@ function SearchContent() {
           location: [job.town, job.county].filter(Boolean).join(', '),
           href: '/jobs',
           category: `${job.category.replaceAll('_', ' ')} · ${job.employment_type.replaceAll('_', ' ')}`,
-          trustLabel: 'Open position',
+          trustLabel: job.auto_published_at ? 'Published' : 'Open position',
+          auto_published_at: job.auto_published_at,
           promotionTierRank: 0,
           priceAmount: job.pay_min ?? job.pay_max,
           price: job.pay_min === null && job.pay_max === null
@@ -280,7 +286,8 @@ function SearchContent() {
           location: [listing.town, listing.county].filter(Boolean).join(', '),
           href: `/directory?department=${listing.department}&q=${encodeURIComponent(term)}`,
           category: `${departmentLabels[listing.department] ?? 'Local listing'} · ${listing.category}`,
-          trustLabel: 'Approved listing',
+          trustLabel: listing.auto_published_at ? 'Published' : 'Approved listing',
+          auto_published_at: listing.auto_published_at,
           promotionTierRank: 0,
           priceAmount: listing.price,
           price: listing.price === null
@@ -430,6 +437,7 @@ function SearchContent() {
                     </div>
                   )}
                   <p className="mt-4 line-clamp-3 flex-1 text-sm leading-6 text-slate-600">{result.description || 'Contact the lister for more information about this listing.'}</p>
+                  <AutomatedPublicationNotice publishedAt={result.auto_published_at} />
                   <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
                     <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">{result.trustLabel}</span>
                     <Link href={result.href} className="inline-flex items-center gap-2 rounded-xl bg-emerald-800 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-900">

@@ -9,6 +9,7 @@ import { KENYA_COUNTIES } from '@/lib/kenyaLocations'
 import { addSignedPostMedia, PostMediaGallery, type PostMediaItem } from '@/lib/postMedia'
 import { supabase } from '@/lib/supabase'
 import PublicHeader from '@/lib/PublicHeader'
+import AutomatedPublicationNotice from '@/lib/AutomatedPublicationNotice'
 
 interface Provider {
   id: string
@@ -21,6 +22,7 @@ interface Provider {
   starting_price: number | null
   years_experience: number
   verification_status: string
+  auto_published_at: string | null
   media: PostMediaItem[]
 }
 
@@ -39,7 +41,7 @@ export default function HomeServicesPage() {
       setError('')
       try {
         let query = supabase.from('service_providers')
-          .select('id,business_name,category,description,county,town,service_areas,starting_price,years_experience,verification_status')
+          .select('id,business_name,category,description,county,town,service_areas,starting_price,years_experience,verification_status,auto_published_at')
           .eq('verification_status', 'verified')
         if (category) query = query.eq('category', category)
         if (county) query = query.eq('county', county)
@@ -156,8 +158,9 @@ export default function HomeServicesPage() {
                   <p className="text-xs font-bold uppercase tracking-wide text-emerald-700">{getHomeServiceCategoryLabel(provider.category)}</p>
                   <h3 className="mt-1 text-xl font-bold">{provider.business_name}</h3>
                 </div>
-                <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">Verified</span>
+                {!provider.auto_published_at && <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">Verified</span>}
               </div>
+              <AutomatedPublicationNotice publishedAt={provider.auto_published_at} />
               <p className="mt-2 text-sm text-slate-600">{provider.town}, {provider.county}</p>
               <PostMediaGallery items={provider.media} />
               <p className="mt-4 line-clamp-3 min-h-[4.5rem] text-sm leading-6 text-slate-700">{provider.description}</p>

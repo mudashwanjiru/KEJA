@@ -18,6 +18,7 @@ import {
 } from '@/lib/listingMedia'
 import { useKejaLanguage } from '@/lib/language'
 import KejaMap from '@/lib/KejaMap'
+import AutomatedPublicationNotice from '@/lib/AutomatedPublicationNotice'
 
 interface ManagedProperty {
   id: string
@@ -39,6 +40,7 @@ interface ManagedProperty {
   featured_until: string | null
   listing_status: string
   verification_status: string
+  auto_published_at: string | null
   available_date: string | null
   last_confirmed_at: string
 }
@@ -227,7 +229,7 @@ export default function ResidentialLandlordDashboard() {
     ] = await Promise.all([
       supabase
       .from('rental_properties')
-      .select('id,owner_id,title,listing_type,property_type,monthly_rent,sale_price,nightly_price,land_size_acres,commercial_use,location_label,county,town,building_name,unit_number,agency_id,featured_until,listing_status,verification_status,available_date,last_confirmed_at')
+      .select('id,owner_id,title,listing_type,property_type,monthly_rent,sale_price,nightly_price,land_size_acres,commercial_use,location_label,county,town,building_name,unit_number,agency_id,featured_until,listing_status,verification_status,auto_published_at,available_date,last_confirmed_at')
       .eq('owner_id', id)
       .order('created_at', { ascending: false }),
       supabase.from('rental_agencies').select('id,name,contact_phone').eq('owner_id', id).order('name'),
@@ -262,7 +264,7 @@ export default function ResidentialLandlordDashboard() {
     let assignedRows: ManagedProperty[] = []
     if (assignedIds.length > 0) {
       const { data, error } = await supabase.from('rental_properties')
-        .select('id,owner_id,title,listing_type,property_type,monthly_rent,sale_price,nightly_price,land_size_acres,commercial_use,location_label,county,town,building_name,unit_number,agency_id,featured_until,listing_status,verification_status,available_date,last_confirmed_at')
+        .select('id,owner_id,title,listing_type,property_type,monthly_rent,sale_price,nightly_price,land_size_acres,commercial_use,location_label,county,town,building_name,unit_number,agency_id,featured_until,listing_status,verification_status,auto_published_at,available_date,last_confirmed_at')
         .in('id', assignedIds)
       if (error) throw error
       assignedRows = (data ?? []) as ManagedProperty[]
@@ -270,7 +272,7 @@ export default function ResidentialLandlordDashboard() {
     let agencyProperties: ManagedProperty[] = []
     if (agencyIds.length > 0) {
       const { data, error } = await supabase.from('rental_properties')
-        .select('id,owner_id,title,listing_type,property_type,monthly_rent,sale_price,nightly_price,land_size_acres,commercial_use,location_label,county,town,building_name,unit_number,agency_id,featured_until,listing_status,verification_status,available_date,last_confirmed_at')
+        .select('id,owner_id,title,listing_type,property_type,monthly_rent,sale_price,nightly_price,land_size_acres,commercial_use,location_label,county,town,building_name,unit_number,agency_id,featured_until,listing_status,verification_status,auto_published_at,available_date,last_confirmed_at')
         .in('agency_id', agencyIds)
       if (error) throw error
       agencyProperties = (data ?? []) as ManagedProperty[]
@@ -486,7 +488,7 @@ export default function ResidentialLandlordDashboard() {
         listing_status: 'available',
         contact_phone: phone.trim() || null,
         tour_url: tourUrl.trim() || null,
-      }).select('id').single()
+      }).select('id,verification_status,auto_published_at').single()
       if (error) throw error
       propertyId = property.id
 
@@ -525,7 +527,9 @@ export default function ResidentialLandlordDashboard() {
         if (serviceError) throw serviceError
       }
 
-      setMessage('Property submitted for verification. Once approved, it will appear publicly while your subscription is active.')
+      setMessage(property.auto_published_at
+        ? 'Property published. Automated checks passed; it has not been independently verified.'
+        : 'Property held for review because it may duplicate an existing listing.')
       setTitle('')
       setDescription('')
       setBuildingName('')
@@ -881,6 +885,7 @@ export default function ResidentialLandlordDashboard() {
                       <div><Link href={`/properties/${property.id}`} className="font-bold text-blue-800 hover:underline">{property.title}</Link><p className="mt-1 text-sm text-slate-600">{property.location_label} · {property.listing_type === 'rent' ? `KSh ${property.monthly_rent?.toLocaleString()}/month` : property.listing_type === 'short_stay' ? `KSh ${property.nightly_price?.toLocaleString()}/night` : `KSh ${property.sale_price?.toLocaleString()}`}</p>{property.land_size_acres && <p className="mt-1 text-xs text-slate-500">{property.land_size_acres} acres</p>}{property.commercial_use && <p className="mt-1 text-xs text-slate-500">{property.commercial_use}</p>}{(property.building_name || property.unit_number) && <p className="mt-1 text-xs text-slate-500">{property.building_name || 'Building not named'}{property.unit_number ? ` · Unit ${property.unit_number}` : ''}</p>}</div>
                       <span className="rounded-full bg-slate-100 px-3 py-1 text-xs capitalize">{property.verification_status} · {property.listing_status.replaceAll('_', ' ')}</span>
                     </div>
+                    <AutomatedPublicationNotice publishedAt={property.auto_published_at} />
                     <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-600">
                       <span>{stats[property.id]?.view_count ?? 0} views</span><span>{stats[property.id]?.viewing_count ?? 0} viewing requests</span><span>{stats[property.id]?.message_count ?? 0} inquiries</span>
                       <label className="flex items-center gap-1">

@@ -10,6 +10,7 @@ import { KENYA_COUNTIES } from '@/lib/kenyaLocations'
 import { addSignedPostMedia, PostMediaGallery, type PostMediaItem } from '@/lib/postMedia'
 import { supabase } from '@/lib/supabase'
 import PublicHeader from '@/lib/PublicHeader'
+import AutomatedPublicationNotice from '@/lib/AutomatedPublicationNotice'
 
 interface Provider {
   id: string
@@ -22,6 +23,7 @@ interface Provider {
   service_areas: string[]
   starting_price: number | null
   years_experience: number
+  auto_published_at: string | null
   media: PostMediaItem[]
 }
 
@@ -77,7 +79,7 @@ function ServiceProviderDetail() {
       try {
         const [{ data, error }, { data: authData, error: authError }, { data: reviewRows, error: reviewError }] = await Promise.all([
           supabase.from('service_providers')
-            .select('id,business_name,category,description,contact_phone,county,town,service_areas,starting_price,years_experience')
+            .select('id,business_name,category,description,contact_phone,county,town,service_areas,starting_price,years_experience,auto_published_at')
             .eq('id', id)
             .eq('verification_status', 'verified')
             .maybeSingle(),
@@ -222,7 +224,8 @@ function ServiceProviderDetail() {
           : !provider ? <div className="mt-8 rounded-xl border border-slate-200 bg-white p-8 text-center"><h1 className="text-2xl font-bold">Provider not found</h1><p className="mt-2 text-slate-600">{notice || 'This profile is not available or has not been verified yet.'}</p></div>
             : <div className="mt-6 grid items-start gap-8 lg:grid-cols-[1fr_0.85fr]">
               <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
-                <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">Verified provider</span>
+                {!provider.auto_published_at && <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">Verified provider</span>}
+                <AutomatedPublicationNotice publishedAt={provider.auto_published_at} />
                 <p className="mt-5 text-sm font-bold uppercase tracking-wider text-emerald-700">{getHomeServiceCategoryLabel(provider.category)}</p>
                 <h1 className="mt-1 text-3xl font-extrabold sm:text-4xl">{provider.business_name}</h1>
                 <p className="mt-3 text-slate-600">{provider.town}, {provider.county}</p>

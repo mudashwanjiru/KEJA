@@ -9,6 +9,7 @@ import KejaMap from '@/lib/KejaMap'
 import { isListingStale } from '@/lib/listingFreshness'
 import { getSchemaMismatchMessage } from '@/lib/errors'
 import { getPublicListingPromotionRanks } from '@/lib/subscriptionPromotions'
+import AutomatedPublicationNotice from '@/lib/AutomatedPublicationNotice'
 
 const CATEGORIES = ['Fashion & Apparel', 'Electronics', 'Food & Beverage', 'Beauty & Wellness', 'General']
 
@@ -18,6 +19,7 @@ interface Stall {
   monthly_rent: number
   size_sqft: number | null
   status: string
+  auto_published_at: string | null
   location_label: string
   county: string | null
   town: string | null
@@ -98,7 +100,7 @@ export default function Home() {
         setErrorMsg(null)
         let query = supabase
           .from('stalls')
-          .select('id,stall_number,monthly_rent,size_sqft,status,location_label,county,town,category,description,featured_until,last_confirmed_at,stall_media(storage_path,media_type,position)')
+          .select('id,stall_number,monthly_rent,size_sqft,status,auto_published_at,location_label,county,town,category,description,featured_until,last_confirmed_at,stall_media(storage_path,media_type,position)')
         if (county) query = query.eq('county', county)
         const { data, error } = await query.order('monthly_rent', { ascending: true })
 
@@ -609,6 +611,7 @@ export default function Home() {
                   <p className="mt-1 text-sm text-slate-600">{[stall.location_label, stall.town, stall.county].filter(Boolean).join(', ') || 'Location available on request'}</p>
                   {isListingStale(stall.last_confirmed_at) && <p className="mt-2 text-xs font-semibold text-amber-800">{t('staleAvailability')}</p>}
                   <p className="mt-3 line-clamp-2 min-h-10 text-sm leading-5 text-slate-600">{stall.description || 'A flexible commercial space ready for your business.'}</p>
+                  <AutomatedPublicationNotice publishedAt={stall.auto_published_at} />
                   <div className="mt-5 flex items-end justify-between border-t border-slate-100 pt-4">
                     <div>
                       <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{t('monthlyRent')}</p>

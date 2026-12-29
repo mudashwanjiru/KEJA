@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { getErrorMessage } from '@/lib/errors'
 import { KENYA_COUNTIES } from '@/lib/kenyaLocations'
 import { supabase } from '@/lib/supabase'
+import AutomatedPublicationNotice from '@/lib/AutomatedPublicationNotice'
 
 type DirectoryListing = {
   id: string
@@ -21,6 +22,7 @@ type DirectoryListing = {
   stock_quantity: number | null
   website_url: string | null
   status: 'pending' | 'approved' | 'rejected'
+  auto_published_at: string | null
   created_at: string
 }
 
@@ -56,7 +58,7 @@ export default function MyListingsPage() {
           return
         }
         const { data, error } = await supabase.from('keja_directory_listings')
-          .select('id,department,title,category,description,county,town,contact_name,contact_phone,price,price_unit,stock_quantity,website_url,status,created_at')
+          .select('id,department,title,category,description,county,town,contact_name,contact_phone,price,price_unit,stock_quantity,website_url,status,auto_published_at,created_at')
           .eq('owner_id', auth.user.id)
           .order('created_at', { ascending: false })
         if (error) throw error
@@ -97,17 +99,19 @@ export default function MyListingsPage() {
       price_unit: form.price_unit.trim(),
       stock_quantity: form.stock_quantity === null ? null : Number(form.stock_quantity),
       website_url: form.website_url?.trim() || null,
-    }).eq('id', form.id).select('status').single()
+    }).eq('id', form.id).select('status,auto_published_at').single()
     if (error) {
       setMessage(getErrorMessage(error))
       setIsError(true)
     } else {
       setListings((current) => current.map((item) => item.id === form.id
-        ? { ...form, status: updated.status }
+        ? { ...form, status: updated.status, auto_published_at: updated.auto_published_at }
         : item))
       setForm(null)
       setSelectedId('')
-      setMessage('Listing updated. Changes to an approved listing are sent for review before publication.')
+      setMessage(updated.auto_published_at
+        ? 'Listing updated and published. Automated checks passed; it has not been independently verified.'
+        : 'Listing updated and held for review because it may duplicate an existing listing.')
     }
     setSaving(false)
   }
@@ -137,7 +141,7 @@ export default function MyListingsPage() {
     <section className="mx-auto max-w-5xl px-5 py-8">
       <p className="text-sm font-bold uppercase tracking-wider text-emerald-800">Provider workspace</p>
       <h1 className="mt-2 text-3xl font-extrabold">My directory listings</h1>
-      <p className="mt-2 text-slate-600">Review listing status, correct details, and remove listings you no longer offer. Updates to approved listings go back to review.</p>
+      <p className="mt-2 text-slate-600">Check listing status, correct details, and remove listings you no longer offer. Updated listings are checked automatically; possible exact duplicates remain in review.</p>
       {message && <p role={isError ? 'alert' : 'status'} className={`mt-4 rounded-lg p-3 text-sm ${isError ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-900'}`}>{message}</p>}
       {loading ? <p className="mt-6 rounded-xl bg-white p-8 text-center text-slate-600">Loading your listings…</p>
         : listings.length === 0 ? <div className="mt-6 rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center"><p>You have not submitted any directory listings.</p><Link href="/directory" className="mt-3 inline-block font-bold text-emerald-800 underline">Browse or add a listing</Link></div>
@@ -146,6 +150,7 @@ export default function MyListingsPage() {
               <button type="button" onClick={() => { setSelectedId(listing.id); setForm({ ...listing }); setMessage(''); setIsError(false) }} className="w-full text-left">
                 <span className="text-xs font-bold uppercase text-emerald-800">{DEPARTMENTS.find(([value]) => value === listing.department)?.[1] ?? listing.department} · {listing.status}</span>
                 <h2 className="mt-1 font-bold">{listing.title}</h2><p className="mt-1 text-sm text-slate-600">{listing.town}, {listing.county}</p>
+                <AutomatedPublicationNotice publishedAt={listing.auto_published_at} />
               </button>
               <button type="button" onClick={() => void deleteListing(listing)} className="mt-3 text-xs font-semibold text-rose-700 underline">Remove listing</button>
             </article>)}</div>

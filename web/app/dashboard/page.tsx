@@ -217,14 +217,14 @@ export default function LandlordDashboard() {
         setUser(data.user)
         setPassword('')
         setConfirmPassword('')
-        setAuthMessage('Account created. Subscribe to submit stalls for review.')
+        setAuthMessage('Account created. Subscribe to publish a stall listing.')
         const nextPath = getNextPath()
         if (nextPath) router.replace(nextPath)
       } else {
         setAuthMode('signin')
         setPassword('')
         setConfirmPassword('')
-        setAuthMessage('Account created. Confirm your email, sign in, then subscribe to submit stalls for review.')
+        setAuthMessage('Account created. Confirm your email, sign in, then subscribe to publish a stall listing.')
       }
     } catch (error) {
       setAuthMessage(`Registration failed: ${getErrorMessage(error)}`)
@@ -306,14 +306,16 @@ export default function LandlordDashboard() {
           owner_id: user.id,
           review_status: 'pending',
         },
-      ]).select('id').single()
+      ]).select('id,review_status,auto_published_at').single()
 
       if (error) throw error
       createdStallId = stall.id
       setPendingMediaStallId(stall.id)
       await uploadStallMedia(user.id, stall.id, mediaFiles)
       setPendingMediaStallId(null)
-      setMessage('Stall submitted for review. It will appear publicly after approval.')
+      setMessage(stall.auto_published_at
+        ? 'Stall published. Automated checks passed; it has not been independently verified.'
+        : 'Stall held for review because it may duplicate an existing listing.')
       setStallNumber('')
       setSizeSqft('')
       setMonthlyRent('')
@@ -496,7 +498,7 @@ export default function LandlordDashboard() {
               </button>
             </form>
             <p className="mt-5 border-t border-slate-200 pt-4 text-sm text-slate-600">
-              Posting steps: create an account → confirm your email → start your free month or choose a plan → submit your listing for review. Browsing is free.
+              Posting steps: create an account → confirm your email → start your free month or choose a plan → submit your complete listing. Browsing is free.
             </p>
           </section>
         ) : (

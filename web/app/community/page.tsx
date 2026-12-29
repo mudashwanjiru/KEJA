@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase'
 import { getSubscriptionErrorMessage } from '@/lib/subscription'
 import { getErrorMessage } from '@/lib/errors'
 import PublicHeader from '@/lib/PublicHeader'
+import AutomatedPublicationNotice from '@/lib/AutomatedPublicationNotice'
 
 const MAX_MEDIA_FILES = 5
 const MAX_MEDIA_SIZE_BYTES = 50 * 1024 * 1024
@@ -37,6 +38,7 @@ interface VendorPost {
   body: string
   likes_count: number
   created_at: string
+  auto_published_at: string | null
   vendor_post_media: PostMedia[]
   vendor_post_comments: PostComment[]
 }
@@ -89,7 +91,7 @@ export default function CommunityPage() {
 
         const { data, error } = await supabase
           .from('vendor_posts')
-          .select('id,body,likes_count,created_at,vendor_post_media(id,storage_path,media_type,mime_type),vendor_post_comments(id,author_display_name,body,created_at)')
+          .select('id,body,likes_count,created_at,auto_published_at,vendor_post_media(id,storage_path,media_type,mime_type),vendor_post_comments(id,author_display_name,body,created_at)')
           .eq('status', 'approved')
           .order('created_at', { ascending: false })
           .limit(30)
@@ -165,7 +167,7 @@ export default function CommunityPage() {
       const { data: post, error: postError } = await supabase
         .from('vendor_posts')
         .insert({ owner_id: userId, body: postBody.trim(), status: 'pending' })
-        .select('id')
+        .select('id,auto_published_at')
         .single()
 
       if (postError) throw postError
@@ -195,15 +197,24 @@ export default function CommunityPage() {
         uploadedPaths.push(storagePath)
       }
 
-      setMessage('Update submitted for review. It will appear in the community after approval.')
+      setMessage(post.auto_published_at
+        ? 'Update published. Automated checks passed; it has not been independently verified.'
+        : 'Update held for review because it may duplicate an existing post.')
       setPostBody('')
       setMediaFiles([])
     } catch (error) {
+      const cleanupErrors: string[] = []
       if (uploadedPaths.length) {
-        await supabase.storage.from('vendor-updates').remove(uploadedPaths)
+        const { error: cleanupError } = await supabase.storage.from('vendor-updates').remove(uploadedPaths)
+        if (cleanupError) cleanupErrors.push(cleanupError.message)
       }
-      if (postId) await supabase.from('vendor_posts').delete().eq('id', postId)
-      setMessage(getErrorMessage(error))
+      if (postId) {
+        const { error: cleanupError } = await supabase.from('vendor_posts').delete().eq('id', postId)
+        if (cleanupError) cleanupErrors.push(cleanupError.message)
+      }
+      setMessage(cleanupErrors.length
+        ? `${getErrorMessage(error)} Cleanup also failed: ${cleanupErrors.join('; ')}`
+        : getErrorMessage(error))
       setHasError(true)
     } finally {
       setPosting(false)
@@ -336,10 +347,10 @@ export default function CommunityPage() {
                 disabled={posting}
                 className="rounded-md bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
               >
-                {posting ? 'Submitting...' : 'Submit for review'}
+                {posting ? 'Submitting...' : 'Publish update'}
               </button>
             </div>
-            <p className="mt-2 text-xs text-slate-500">Up to 5 files, 50 MB each. Posts appear after reviewer approval.</p>
+            <p className="mt-2 text-xs text-slate-500">Complete posts publish after automated checks; possible exact duplicates are held for review. Up to 5 files, 50 MB each.</p>
           </form>
         ) : userId ? (
           <div className="mt-6 border-b border-slate-200 pb-6">
@@ -363,6 +374,7 @@ export default function CommunityPage() {
             {posts.map((post) => (
               <article key={post.id} className="py-6">
                 <p className="whitespace-pre-wrap text-slate-800">{post.body}</p>
+                <AutomatedPublicationNotice publishedAt={post.auto_published_at} />
                 <time className="mt-2 block text-xs text-slate-500">{new Date(post.created_at).toLocaleString()}</time>
 
                 {post.vendor_post_media.length > 0 && (

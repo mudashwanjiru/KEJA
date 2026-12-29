@@ -17,6 +17,7 @@ import {
 } from '@/lib/postMedia'
 import { supabase } from '@/lib/supabase'
 import PublicHeader from '@/lib/PublicHeader'
+import AutomatedPublicationNotice from '@/lib/AutomatedPublicationNotice'
 
 interface ProviderProfile {
   id: string
@@ -30,6 +31,7 @@ interface ProviderProfile {
   starting_price: number | null
   years_experience: number
   verification_status: string
+  auto_published_at: string | null
 }
 
 interface ServiceRequest {
@@ -74,7 +76,7 @@ export default function ServiceProviderWorkspace() {
     setLoading(true)
     try {
       const { data, error } = await supabase.from('service_providers')
-        .select('id,business_name,category,description,contact_phone,county,town,service_areas,starting_price,years_experience,verification_status')
+        .select('id,business_name,category,description,contact_phone,county,town,service_areas,starting_price,years_experience,verification_status,auto_published_at')
         .eq('user_id', userId)
         .maybeSingle()
       if (error) throw error
@@ -169,19 +171,24 @@ export default function ServiceProviderWorkspace() {
     }
     let savedProviderId = profile?.id ?? null
     let profileSaved = false
+    let autoPublishedAt: string | null = null
     try {
       if (profile) {
-        const { error } = await supabase.from('service_providers').update(values).eq('id', profile.id)
+        const { data, error } = await supabase.from('service_providers').update(values).eq('id', profile.id)
+          .select('auto_published_at')
+          .single()
         if (error) throw error
+        autoPublishedAt = data.auto_published_at
         profileSaved = true
       } else {
         const { data, error } = await supabase.from('service_providers')
           .insert({ ...values, user_id: user.id })
-          .select('id')
+          .select('id,auto_published_at')
           .single()
         if (error) throw error
         if (!data) throw new Error('Provider profile was not returned after saving.')
         savedProviderId = data.id
+        autoPublishedAt = data.auto_published_at
         profileSaved = true
       }
       if (savedProviderId) {
@@ -189,11 +196,9 @@ export default function ServiceProviderWorkspace() {
       }
       setMediaFiles([])
       await loadProfile(user.id)
-      setNotice(profile
-        ? profile.verification_status === 'verified'
-          ? 'Provider profile updated and returned to pending review.'
-          : 'Provider profile updated.'
-        : 'Profile submitted for verification. It will appear publicly after approval.')
+      setNotice(autoPublishedAt
+        ? 'Provider profile published. Automated checks passed; it has not been independently verified.'
+        : 'Provider profile is pending review.')
     } catch (error) {
       console.error('Could not save provider profile:', error)
       setNotice(profileSaved
@@ -233,7 +238,7 @@ export default function ServiceProviderWorkspace() {
       <div className="mx-auto max-w-5xl px-5 py-9 sm:py-12">
         <p className="text-sm font-bold uppercase tracking-wider text-emerald-700">Provider workspace</p>
         <h1 className="mt-1 text-3xl font-extrabold sm:text-4xl">Your home-services profile</h1>
-        <p className="mt-2 text-slate-600">Tell customers what you do and where you work. New profiles are reviewed before appearing publicly.</p>
+        <p className="mt-2 text-slate-600">Complete profiles publish after automated checks; possible exact duplicates are held for review. Automated checks do not independently verify credentials or claims.</p>
         {notice && <p role={isError ? 'alert' : 'status'} className={`mt-5 rounded-lg p-4 text-sm ${isError ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-800'}`}>{notice}</p>}
         {checking ? <p className="py-12 text-center text-slate-600">Checking sign-in…</p>
           : !user ? <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6"><h2 className="text-xl font-bold">Sign in to offer services</h2><p className="mt-2 text-sm text-slate-600">Create an account or sign in to create your provider profile and manage customer requests.</p><Link href="/dashboard" className="mt-4 inline-flex rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white">Sign in or register</Link></section>
@@ -242,6 +247,7 @@ export default function ServiceProviderWorkspace() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div><h2 className="text-xl font-bold">{profile ? 'Edit your profile' : 'Create a provider profile'}</h2><p className="mt-1 text-sm text-slate-600">Keep your information accurate so customers know who they are contacting.</p></div>
                   {profile && <span className={`rounded-full px-3 py-1 text-xs font-bold capitalize ${profile.verification_status === 'verified' ? 'bg-emerald-100 text-emerald-800' : profile.verification_status === 'rejected' || profile.verification_status === 'suspended' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'}`}>{profile.verification_status}</span>}
+                  {profile && <AutomatedPublicationNotice publishedAt={profile.auto_published_at} />}
                 </div>
                 <form onSubmit={saveProfile} className="mt-5 grid gap-4 sm:grid-cols-2">
                   <label className="text-sm font-semibold">Business / provider name<input required minLength={2} maxLength={120} value={businessName} onChange={(event) => setBusinessName(event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal" /></label>
@@ -263,7 +269,7 @@ export default function ServiceProviderWorkspace() {
                       }
                     }} />
                   </div>
-                  <button disabled={saving || loading} className="rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white hover:bg-blue-800 disabled:opacity-60 sm:col-span-2">{saving ? 'Saving profile…' : profile ? 'Save profile' : 'Submit for verification'}</button>
+                  <button disabled={saving || loading} className="rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white hover:bg-blue-800 disabled:opacity-60 sm:col-span-2">{saving ? 'Saving profile…' : profile ? 'Save profile' : 'Create provider profile'}</button>
                 </form>
               </section>
 

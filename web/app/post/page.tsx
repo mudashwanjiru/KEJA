@@ -127,7 +127,7 @@ export default function PostStallPage() {
         status: 'vacant',
         owner_id: userId,
         review_status: 'pending',
-      }).select('id').single()
+      }).select('id,review_status,auto_published_at').single()
 
       if (error) {
         if (/row-level security|violates.*policy/i.test(error.message)) {
@@ -145,7 +145,9 @@ export default function PostStallPage() {
       setPendingMediaStallId(stall.id)
       await uploadStallMedia(userId, stall.id, mediaFiles)
       setPendingMediaStallId(null)
-      setMessage('Submitted for review. Your listing will appear after it is approved.')
+      setMessage(stall.auto_published_at
+        ? 'Stall published. Automated checks passed; it has not been independently verified.'
+        : 'Stall held for review because it may duplicate an existing listing.')
       setStallNumber('')
       setMonthlyRent('')
       setSizeSqft('')
@@ -206,7 +208,7 @@ export default function PostStallPage() {
           </div>
         ) : !subscriptionActive ? (
           <div className="mt-8 border-t border-slate-200 pt-6">
-            <p className="text-slate-700">Start your free month or choose a paid plan to submit stalls for review.</p>
+            <p className="text-slate-700">Start your free month or choose a paid plan to publish a stall listing.</p>
             {accessError && <p role="alert" className="mt-3 text-sm text-red-700">{accessError}</p>}
             <Link href="/dashboard/billing" className="mt-4 inline-block rounded-md bg-blue-700 px-5 py-3 font-semibold text-white hover:bg-blue-800">
               View subscription
