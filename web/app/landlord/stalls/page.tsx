@@ -7,6 +7,11 @@ import { getErrorMessage } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 import KejaMap from '@/lib/KejaMap'
 import { isListingStale, LISTING_CONFIRMATION_INTERVAL_DAYS } from '@/lib/listingFreshness'
+import {
+  claimSubscriptionListingPromotion,
+  getSubscriptionPromotionBalance,
+  type SubscriptionPromotionBalance,
+} from '@/lib/subscriptionPromotions'
 
 interface Stall {
   id: string
@@ -19,6 +24,7 @@ interface Stall {
   county: string | null
   town: string | null
   category: string
+  featured_until: string | null
   latitude: number | null
   longitude: number | null
   last_confirmed_at: string
@@ -49,6 +55,14 @@ export default function CommercialLandlordDashboard() {
   const [pinEditingId, setPinEditingId] = useState<string | null>(null)
   const [selectedPin, setSelectedPin] = useState<{ latitude: number; longitude: number } | null>(null)
   const [savingPin, setSavingPin] = useState(false)
+  const [promotionBalance, setPromotionBalance] = useState<SubscriptionPromotionBalance | null>(null)
+  const [claimingPromotion, setClaimingPromotion] = useState<string | null>(null)
+  const [currentTime, setCurrentTime] = useState<number | null>(null)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setCurrentTime(Date.now()), 0)
+    return () => window.clearTimeout(timer)
+  }, [])
 
   const loadDashboard = useCallback(async (ownerId: string) => {
     setLoading(true)
@@ -56,10 +70,12 @@ export default function CommercialLandlordDashboard() {
     try {
       const { data: stallRows, error: stallError } = await supabase
         .from('stalls')
-        .select('id,stall_number,monthly_rent,size_sqft,status,review_status,location_label,county,town,category,last_confirmed_at')
+        .select('id,stall_number,monthly_rent,size_sqft,status,review_status,location_label,county,town,category,featured_until,last_confirmed_at')
         .eq('owner_id', ownerId)
         .order('stall_number')
       if (stallError) throw stallError
+      const currentPromotionBalance = await getSubscriptionPromotionBalance()
+      setPromotionBalance(currentPromotionBalance)
       const baseStalls = (stallRows ?? []) as Omit<Stall, 'latitude' | 'longitude'>[]
       const { data: mapPoints, error: mapPointsError } = baseStalls.length
         ? await supabase.rpc('commercial_stall_map_points', { stall_ids: baseStalls.map((stall) => stall.id) })
@@ -182,6 +198,22 @@ export default function CommercialLandlordDashboard() {
     setSavingPin(false)
   }
 
+  const applyIncludedPromotion = async (stallId: string) => {
+    if (!user) return
+    setClaimingPromotion(stallId)
+    setNotice('')
+    setError('')
+    try {
+      const result = await claimSubscriptionListingPromotion('stall', stallId)
+      setNotice(`Included boost applied for 30 days. ${result.remaining} boost${result.remaining === 1 ? '' : 's'} remain this subscription month.`)
+      await loadDashboard(user.id)
+    } catch (promotionError) {
+      setError(getErrorMessage(promotionError))
+    } finally {
+      setClaimingPromotion(null)
+    }
+  }
+
   const selectMapPoint = useCallback((point: { latitude: number; longitude: number }) => {
     setSelectedPin(point)
   }, [])
@@ -247,6 +279,11 @@ export default function CommercialLandlordDashboard() {
                     <div>
                       <h2 className="text-2xl font-bold">Your listings</h2>
                       <p className="mt-1 text-sm text-slate-600">Listings remain private until approved by a reviewer.</p>
+                      {promotionBalance && promotionBalance.allowance > 0 && (
+                        <p className="mt-1 text-sm font-medium text-amber-800">
+                          {promotionBalance.remaining} included 30-day boost{promotionBalance.remaining === 1 ? '' : 's'} left this subscription month.
+                        </p>
+                      )}
                     </div>
                     <Link href="/dashboard" className="text-sm font-semibold text-blue-700 hover:underline">Manage subscription and account</Link>
                   </div>
@@ -265,7 +302,7 @@ export default function CommercialLandlordDashboard() {
                         <tbody className="divide-y divide-slate-100">
                           {stalls.map((stall) => (
                             <tr key={stall.id}>
-                              <td className="px-4 py-4"><p className="font-semibold">{stall.stall_number}</p><p className="mt-1 text-xs text-slate-500">{stall.category}{stall.size_sqft ? ` · ${stall.size_sqft} sq. ft.` : ''}</p></td>
+                              <td className="px-4 py-4"><p className="font-semibold">{stall.stall_number}</p><p className="mt-1 text-xs text-slate-500">{stall.category}{stall.size_sqft ? ` · ${stall.size_sqft} sq. ft.` : ''}</p>{currentTime !== null && stall.featured_until && new Date(stall.featured_until).getTime() > currentTime && <p className="mt-1 text-xs font-semibold text-amber-700">Featured until {new Date(stall.featured_until).toLocaleDateString()}</p>}</td>
                               <td className="px-4 py-4 text-slate-600">{[stall.location_label, stall.town, stall.county].filter(Boolean).join(', ')}</td>
                               <td className="px-4 py-4 font-semibold">{formatKes(stall.monthly_rent)} / mo</td>
                               <td className="px-4 py-4 capitalize text-slate-600">{stall.status}</td>
@@ -277,6 +314,16 @@ export default function CommercialLandlordDashboard() {
                                     <button type="button" onClick={() => void confirmStallFreshness(stall)} className="block rounded-md bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800">Confirm available</button>
                                   </>
                                 ) : <span className="block text-xs text-slate-500">Confirmed {new Date(stall.last_confirmed_at).toLocaleDateString()}</span>}
+                                {promotionBalance && promotionBalance.remaining > 0 && stall.review_status === 'approved' && stall.status.toLowerCase() === 'vacant' && (
+                                  <button
+                                    type="button"
+                                    disabled={claimingPromotion === stall.id}
+                                    onClick={() => void applyIncludedPromotion(stall.id)}
+                                    className="block rounded-md bg-amber-100 px-3 py-1.5 text-left text-xs font-semibold text-amber-950 hover:bg-amber-200 disabled:opacity-60"
+                                  >
+                                    {claimingPromotion === stall.id ? 'Applying boost...' : `Use 30-day boost (${promotionBalance.remaining} left)`}
+                                  </button>
+                                )}
                                 <button type="button" onClick={() => {
                                   setPinEditingId(stall.id)
                                   setSelectedPin(stall.latitude !== null && stall.longitude !== null

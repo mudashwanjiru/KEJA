@@ -322,46 +322,51 @@ export default function BillingPage() {
           </div>
         ) : (
           <div className="mt-8 max-w-xl border-t border-slate-200 pt-6">
-            {freeMonthUsed ? (
-              <>
-                <h2 className="text-lg font-semibold">Choose a monthly plan</h2>
-                <p className="mt-2 text-sm text-slate-600">Your free month has been used. Choose Pro or Premier to continue posting; payment is manual and never auto-renews.</p>
-                <fieldset className="mt-5 grid gap-3 sm:grid-cols-2">
-                  <legend className="sr-only">Choose a subscription plan</legend>
-                  {(['pro', 'premier'] as const).map((plan) => (
-                    <label key={plan} className={`cursor-pointer rounded-xl border p-4 ${selectedPlan === plan ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-100' : 'border-slate-200 bg-white'}`}>
-                      <input
-                        type="radio"
-                        name="subscription-plan"
-                        value={plan}
-                        checked={selectedPlan === plan}
-                        onChange={() => setSelectedPlan(plan)}
-                        disabled={startingPayment || checkingPayment || paymentStatus === 'pending'}
-                        className="sr-only"
-                      />
-                      <span className="block font-bold">{SUBSCRIPTION_PLAN_LABELS[plan]}</span>
-                      <span className="mt-1 block text-xl font-black">KES {SUBSCRIPTION_PLAN_PRICES[plan].toLocaleString()}<span className="text-sm font-medium text-slate-600"> / month</span></span>
-                      <span className="mt-2 block text-sm text-slate-600">Unlimited listings</span>
-                    </label>
-                  ))}
-                </fieldset>
-              </>
-            ) : (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-5">
-                <h2 className="text-lg font-semibold">Your first month is free</h2>
-                <p className="mt-2 text-sm text-slate-700">Start one month of Starter access with unlimited listings. When it ends, choose a paid plan only if you want to continue.</p>
-                <button
-                  type="button"
-                  onClick={() => void startFreeMonth()}
-                  disabled={startingFreeMonth}
-                  className="mt-4 rounded-md bg-emerald-700 px-5 py-3 font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {startingFreeMonth ? 'Starting free month...' : 'Start my free month'}
-                </button>
-              </div>
-            )}
+            <h2 className="text-lg font-semibold">Choose your listing plan</h2>
+            <p className="mt-2 text-sm text-slate-600">
+              {freeMonthUsed
+                ? 'Your free month has been used. Choose Pro or Premier to continue posting. Payments and renewals are manual.'
+                : 'Start free with Starter, or choose Pro or Premier now. Paid plans include monthly listing promotions.'}
+            </p>
+            <fieldset className="mt-5 grid gap-3 sm:grid-cols-2">
+              <legend className="sr-only">Choose a subscription plan</legend>
+              {!freeMonthUsed && (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                  <p className="font-bold">Starter</p>
+                  <p className="mt-1 text-xl font-black">Free <span className="text-sm font-medium text-slate-600">/ first month</span></p>
+                  <p className="mt-2 text-sm text-slate-700">Unlimited listings. No included promotion boosts.</p>
+                  <button
+                    type="button"
+                    onClick={() => void startFreeMonth()}
+                    disabled={startingFreeMonth || startingPayment || paymentStatus === 'pending'}
+                    className="mt-4 rounded-md bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {startingFreeMonth ? 'Starting free month...' : 'Start free Starter month'}
+                  </button>
+                </div>
+              )}
+              {(['pro', 'premier'] as const).map((plan) => (
+                <label key={plan} className={`cursor-pointer rounded-xl border p-4 ${selectedPlan === plan ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-100' : 'border-slate-200 bg-white'}`}>
+                  <input
+                    type="radio"
+                    name="subscription-plan"
+                    value={plan}
+                    checked={selectedPlan === plan}
+                    onChange={() => setSelectedPlan(plan)}
+                    disabled={startingFreeMonth || startingPayment || checkingPayment || paymentStatus === 'pending'}
+                    className="sr-only"
+                  />
+                  <span className="block font-bold">{SUBSCRIPTION_PLAN_LABELS[plan]}</span>
+                  <span className="mt-1 block text-xl font-black">KES {SUBSCRIPTION_PLAN_PRICES[plan].toLocaleString()}<span className="text-sm font-medium text-slate-600"> / month</span></span>
+                  <span className="mt-2 block text-sm text-slate-600">Unlimited listings</span>
+                  <span className="mt-1 block text-sm font-semibold text-amber-800">
+                    {plan === 'pro' ? '1 included 30-day boost per month' : '3 included 30-day boosts per month'}
+                  </span>
+                </label>
+              ))}
+            </fieldset>
 
-            {freeMonthUsed && <form onSubmit={handleSubscribe} className="mt-6 space-y-4">
+            <form onSubmit={handleSubscribe} className="mt-6 space-y-4">
               <fieldset className="space-y-3">
                 <legend className="mb-2 text-sm font-semibold">Choose a payment method</legend>
                 <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 bg-white p-4">
@@ -416,7 +421,7 @@ export default function BillingPage() {
 
               <button
                 type="submit"
-                disabled={startingPayment || checkingPayment || paymentStatus === 'pending'}
+                disabled={startingFreeMonth || startingPayment || checkingPayment || paymentStatus === 'pending'}
                 className="rounded-md bg-green-700 px-5 py-3 font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {startingPayment
@@ -426,7 +431,6 @@ export default function BillingPage() {
                     : paymentStatus === 'failed' ? 'Try card / bank checkout again' : `Pay KES ${SUBSCRIPTION_PLAN_PRICES[selectedPlan].toLocaleString()} by card / bank`}
               </button>
             </form>
-            }
 
             {paymentId && paymentStatus === 'pending' && !checkingPayment && (
               <>

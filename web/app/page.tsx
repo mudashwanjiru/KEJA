@@ -22,6 +22,7 @@ interface Stall {
   town: string | null
   category: string
   description: string
+  featured_until: string | null
   latitude: number | null
   longitude: number | null
   last_confirmed_at: string
@@ -50,13 +51,18 @@ export default function Home() {
   const [stallPresentation, setStallPresentation] = useState<'list' | 'map'>('list')
   const [signedIn, setSignedIn] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [currentTime, setCurrentTime] = useState<number | null>(null)
 
   useEffect(() => {
+    const timer = window.setTimeout(() => setCurrentTime(Date.now()), 0)
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSignedIn(Boolean(session))
     })
     void supabase.auth.getSession().then(({ data }) => setSignedIn(Boolean(data.session)))
-    return () => subscription.unsubscribe()
+    return () => {
+      window.clearTimeout(timer)
+      subscription.unsubscribe()
+    }
   }, [])
 
   useEffect(() => {
@@ -68,7 +74,7 @@ export default function Home() {
         setErrorMsg(null)
         let query = supabase
           .from('stalls')
-          .select('id,stall_number,monthly_rent,size_sqft,status,location_label,county,town,category,description,last_confirmed_at,stall_media(storage_path,media_type,position)')
+          .select('id,stall_number,monthly_rent,size_sqft,status,location_label,county,town,category,description,featured_until,last_confirmed_at,stall_media(storage_path,media_type,position)')
         if (county) query = query.eq('county', county)
         const { data, error } = await query.order('monthly_rent', { ascending: true })
 
@@ -86,7 +92,12 @@ export default function Home() {
           point.stall_id,
           { latitude: point.latitude, longitude: point.longitude },
         ]))
-        const stallRows = rows as Stall[]
+        const stallRows = [...rows as Stall[]].sort((a, b) => {
+          const aFeatured = a.featured_until ? new Date(a.featured_until).getTime() > Date.now() : false
+          const bFeatured = b.featured_until ? new Date(b.featured_until).getTime() > Date.now() : false
+          return Number(bFeatured) - Number(aFeatured)
+            || a.monthly_rent - b.monthly_rent
+        })
         const coverPaths = stallRows
           .map((stall) => stall.stall_media
             ?.filter((media) => media.media_type === 'image')
@@ -163,8 +174,13 @@ export default function Home() {
       const matchesAvailability = !availability || stall.status.toLowerCase() === availability
       return matchesSearch && matchesCategory && matchesRent && matchesAvailability
         && (!county || stall.county === county)
+    }).sort((a, b) => {
+      const aFeatured = currentTime !== null && a.featured_until ? new Date(a.featured_until).getTime() > currentTime : false
+      const bFeatured = currentTime !== null && b.featured_until ? new Date(b.featured_until).getTime() > currentTime : false
+      return Number(bFeatured) - Number(aFeatured)
+        || a.monthly_rent - b.monthly_rent
     })
-  }, [availability, county, maxRent, searchQuery, selectedCategory, stalls])
+  }, [availability, county, currentTime, maxRent, searchQuery, selectedCategory, stalls])
   const stallMapMarkers = useMemo(() => filteredStalls.flatMap((stall) => (
     stall.latitude === null || stall.longitude === null
       ? []
@@ -390,6 +406,7 @@ export default function Home() {
                 <div className="p-5">
                   <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">{stall.category}</p>
                   <h3 className="mt-1 text-xl font-bold">{stall.stall_number}</h3>
+                  {currentTime !== null && stall.featured_until && new Date(stall.featured_until).getTime() > currentTime && <span className="mt-2 inline-flex rounded-full bg-lime-100 px-2.5 py-1 text-xs font-bold text-emerald-900">Featured</span>}
                   <p className="mt-1 text-sm text-slate-600">{[stall.location_label, stall.town, stall.county].filter(Boolean).join(', ') || 'Location available on request'}</p>
                   {isListingStale(stall.last_confirmed_at) && <p className="mt-2 text-xs font-semibold text-amber-800">{t('staleAvailability')}</p>}
                   <p className="mt-3 line-clamp-2 min-h-10 text-sm leading-5 text-slate-600">{stall.description || 'A flexible commercial space ready for your business.'}</p>

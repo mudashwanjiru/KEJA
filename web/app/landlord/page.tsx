@@ -6,6 +6,11 @@ import { supabase } from '@/lib/supabase'
 import { getErrorMessage } from '@/lib/errors'
 import { KENYA_COUNTIES } from '@/lib/kenyaLocations'
 import { isListingStale } from '@/lib/listingFreshness'
+import {
+  claimSubscriptionListingPromotion,
+  getSubscriptionPromotionBalance,
+  type SubscriptionPromotionBalance,
+} from '@/lib/subscriptionPromotions'
 import { useKejaLanguage } from '@/lib/language'
 import KejaMap from '@/lib/KejaMap'
 
@@ -173,6 +178,8 @@ export default function ResidentialLandlordDashboard() {
   const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({})
   const [promotionPhone, setPromotionPhone] = useState('')
   const [pendingPromotion, setPendingPromotion] = useState<{ paymentId: string; propertyId: string } | null>(null)
+  const [promotionBalance, setPromotionBalance] = useState<SubscriptionPromotionBalance | null>(null)
+  const [claimingPromotion, setClaimingPromotion] = useState<string | null>(null)
   const [currentTime, setCurrentTime] = useState<number | null>(null)
   const [buildingName, setBuildingName] = useState('')
   const [unitNumber, setUnitNumber] = useState('')
@@ -224,12 +231,14 @@ export default function ResidentialLandlordDashboard() {
       .order('created_at', { ascending: false }),
       supabase.from('rental_agencies').select('id,name,contact_phone').eq('owner_id', id).order('name'),
       supabase.from('platform_user_verifications').select('id,account_type,status,admin_note,created_at').eq('user_id', id).order('created_at', { ascending: false }),
-      supabase.from('subscriptions').select('active_until').eq('user_id', id).maybeSingle(),
+      supabase.from('subscriptions').select('active_until,plan').eq('user_id', id).maybeSingle(),
     ])
     if (propertyError) throw propertyError
     if (agencyError) throw agencyError
     if (verificationError) throw verificationError
     if (subscriptionError) throw subscriptionError
+    const currentPromotionBalance = await getSubscriptionPromotionBalance()
+    setPromotionBalance(currentPromotionBalance)
     setHasActiveSubscription(Boolean(subscription?.active_until && new Date(subscription.active_until).getTime() > Date.now()))
     setAgencies((agencyRows ?? []) as ManagedAgency[])
     setVerificationRequests((verificationRows ?? []) as VerificationRequest[])
@@ -724,6 +733,23 @@ export default function ResidentialLandlordDashboard() {
     setSaving(false)
   }
 
+  const applyIncludedPromotion = async (propertyId: string) => {
+    if (!userId) return
+    setClaimingPromotion(propertyId)
+    setMessage('')
+    setHasError(false)
+    try {
+      const result = await claimSubscriptionListingPromotion('property', propertyId)
+      setMessage(`Included boost applied for 30 days. ${result.remaining} boost${result.remaining === 1 ? '' : 's'} remain this subscription month.`)
+      await loadDashboard(userId)
+    } catch (error) {
+      setMessage(getErrorMessage(error))
+      setHasError(true)
+    } finally {
+      setClaimingPromotion(null)
+    }
+  }
+
   const checkPromotionStatus = async () => {
     if (!pendingPromotion) return
     const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
@@ -846,6 +872,11 @@ export default function ResidentialLandlordDashboard() {
         <div className="grid gap-8 xl:grid-cols-[minmax(0,1.3fr)_minmax(350px,0.8fr)]">
           <section className="rounded-xl border border-slate-200 bg-white p-5">
             <h2 className="text-xl font-bold">Your properties ({properties.length})</h2>
+            {promotionBalance && promotionBalance.allowance > 0 && (
+              <p className="mt-2 text-sm text-amber-800">
+                {promotionBalance.remaining} included 30-day listing boost{promotionBalance.remaining === 1 ? '' : 's'} left this subscription month.
+              </p>
+            )}
             {properties.length === 0 ? <p className="py-8 text-sm text-slate-600">No residential properties listed yet.</p> : (
               <div className="mt-4 space-y-4">
                 {properties.map((property) => (
@@ -867,6 +898,16 @@ export default function ResidentialLandlordDashboard() {
                       {property.owner_id === userId && <select aria-label={`Agency for ${property.title}`} value={property.agency_id ?? ''} onChange={(event) => void updatePropertyAgency(property.id, event.target.value)} className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs"><option value="">No agency</option>{agencies.map((agency) => <option key={agency.id} value={agency.id}>{agency.name}</option>)}</select>}
                     </div>
                     {currentTime !== null && property.featured_until && new Date(property.featured_until).getTime() > currentTime && <p className="mt-2 text-xs font-semibold text-amber-700">Featured until {new Date(property.featured_until).toLocaleDateString()}</p>}
+                    {promotionBalance && promotionBalance.remaining > 0 && property.owner_id === userId && property.verification_status === 'verified' && ['available', 'available_soon'].includes(property.listing_status) && (
+                      <button
+                        type="button"
+                        disabled={claimingPromotion === property.id}
+                        onClick={() => void applyIncludedPromotion(property.id)}
+                        className="mt-3 rounded-md bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-200 disabled:opacity-60"
+                      >
+                        {claimingPromotion === property.id ? 'Applying boost...' : `Use included 30-day boost (${promotionBalance.remaining} left)`}
+                      </button>
+                    )}
                     {isListingStale(property.last_confirmed_at) ? (
                       <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 p-3">
                         <p className="text-sm text-amber-900">{t('ownerConfirmPrompt')} {t('ownerConfirmationAge')}</p>

@@ -22,6 +22,7 @@ interface SearchResult {
   category: string
   price: string | null
   priceAmount: number | null
+  featuredUntil?: string | null
   trustLabel: string
   imageUrl?: string
 }
@@ -59,6 +60,12 @@ function SearchContent() {
   const [error, setError] = useState('')
   const [sortOrder, setSortOrder] = useState<SortOrder>('relevance')
   const [page, setPage] = useState(1)
+  const [currentTime, setCurrentTime] = useState<number | null>(null)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setCurrentTime(Date.now()), 0)
+    return () => window.clearTimeout(timer)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -74,13 +81,13 @@ function SearchContent() {
       try {
         const pattern = `%${term}%`
         let propertyQuery = supabase.from('rental_properties')
-          .select('id,title,description,property_type,listing_type,monthly_rent,sale_price,nightly_price,location_label,county,town,ward,bedrooms,listing_status,verification_status,rental_property_media(storage_path,media_type,position)')
+          .select('id,title,description,property_type,listing_type,monthly_rent,sale_price,nightly_price,location_label,county,town,ward,bedrooms,listing_status,verification_status,featured_until,rental_property_media(storage_path,media_type,position)')
           .eq('verification_status', 'verified')
           .in('listing_status', ['available', 'available_soon', 'occupied'])
           .or(`title.ilike.${pattern},description.ilike.${pattern},location_label.ilike.${pattern},town.ilike.${pattern},ward.ilike.${pattern},county.ilike.${pattern}`)
           .limit(40)
         let spaceQuery = supabase.from('stalls')
-          .select('id,stall_number,monthly_rent,status,location_label,county,town,ward,category,description,stall_media(storage_path,media_type,position)')
+          .select('id,stall_number,monthly_rent,status,location_label,county,town,ward,category,description,featured_until,stall_media(storage_path,media_type,position)')
           .eq('status', 'vacant')
           .or(`stall_number.ilike.${pattern},location_label.ilike.${pattern},town.ilike.${pattern},ward.ilike.${pattern},county.ilike.${pattern},category.ilike.${pattern},description.ilike.${pattern}`)
           .limit(40)
@@ -156,6 +163,7 @@ function SearchContent() {
           href: `/properties/${property.id}`,
           category: `${property.property_type} · ${property.listing_type.replace('_', ' ')} · ${property.listing_status === 'available' ? 'vacant' : property.listing_status.replaceAll('_', ' ')}`,
           trustLabel: 'Verified property',
+          featuredUntil: property.featured_until,
           imageUrl: (() => {
             const path = firstImagePath(property.rental_property_media)
             return path ? propertyImageUrls.get(path) : undefined
@@ -180,6 +188,7 @@ function SearchContent() {
           href: `/stalls/${space.id}`,
           category: space.category,
           trustLabel: 'Approved space',
+          featuredUntil: space.featured_until,
           imageUrl: (() => {
             const path = firstImagePath(space.stall_media)
             return path ? spaceImageUrls.get(path) : undefined
@@ -269,7 +278,13 @@ function SearchContent() {
     [department, results, searchText],
   )
   const sortedResults = useMemo(() => {
-    if (sortOrder === 'relevance') return filteredResults
+    if (sortOrder === 'relevance') {
+      return [...filteredResults].sort((a, b) => {
+        const aFeatured = currentTime !== null && a.featuredUntil ? new Date(a.featuredUntil).getTime() > currentTime : false
+        const bFeatured = currentTime !== null && b.featuredUntil ? new Date(b.featuredUntil).getTime() > currentTime : false
+        return Number(bFeatured) - Number(aFeatured)
+      })
+    }
     return [...filteredResults].sort((a, b) => {
       if (a.priceAmount === null) return b.priceAmount === null ? 0 : 1
       if (b.priceAmount === null) return -1
@@ -277,7 +292,7 @@ function SearchContent() {
         ? a.priceAmount - b.priceAmount
         : b.priceAmount - a.priceAmount
     })
-  }, [filteredResults, sortOrder])
+  }, [currentTime, filteredResults, sortOrder])
   const pageCount = Math.max(1, Math.ceil(sortedResults.length / RESULTS_PER_PAGE))
   const visiblePage = Math.min(page, pageCount)
   const visibleResults = sortedResults.slice((visiblePage - 1) * RESULTS_PER_PAGE, visiblePage * RESULTS_PER_PAGE)
@@ -365,6 +380,7 @@ function SearchContent() {
                 )}
                       <div className="flex items-start justify-between gap-3">
                         <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold capitalize text-emerald-900">{result.department === 'property' ? 'Home & land' : result.department === 'space' ? 'Business space' : result.department === 'service' ? 'Service' : result.department === 'job' ? 'Job' : 'Everyday listing'}</span>
+                        {currentTime !== null && result.featuredUntil && new Date(result.featuredUntil).getTime() > currentTime && <span className="rounded-full bg-lime-100 px-3 py-1 text-xs font-bold text-emerald-900">Featured</span>}
                         {result.price && <span className="text-right text-sm font-bold text-emerald-900">{result.price}</span>}
                       </div>
                       <h2 className="mt-4 text-xl font-bold">{result.title}</h2>

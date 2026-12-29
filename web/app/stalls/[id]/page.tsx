@@ -21,6 +21,7 @@ interface Stall {
   town: string | null
   category: string
   description: string
+  featured_until: string | null
   last_confirmed_at: string
 }
 
@@ -52,6 +53,12 @@ function StallDetailContent() {
   const [reportNotice, setReportNotice] = useState('')
   const [reportNoticeIsError, setReportNoticeIsError] = useState(false)
   const [reportSubmitting, setReportSubmitting] = useState(false)
+  const [currentTime, setCurrentTime] = useState<number | null>(null)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setCurrentTime(Date.now()), 0)
+    return () => window.clearTimeout(timer)
+  }, [])
 
   useEffect(() => {
     let isMounted = true
@@ -60,7 +67,7 @@ function StallDetailContent() {
       try {
         const [{ data, error }, { data: authData, error: authError }] = await Promise.all([
           supabase.from('stalls')
-            .select('id,stall_number,monthly_rent,size_sqft,status,location_label,county,town,category,description,last_confirmed_at')
+            .select('id,stall_number,monthly_rent,size_sqft,status,location_label,county,town,category,description,featured_until,last_confirmed_at')
             .eq('id', id)
             .maybeSingle(),
           supabase.auth.getUser(),
@@ -217,6 +224,7 @@ function StallDetailContent() {
               <div className="mt-6">
                 <p className="text-sm font-bold uppercase tracking-wider text-blue-700">{stall.category}</p>
                 <h1 className="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">{stall.stall_number}</h1>
+                {currentTime !== null && stall.featured_until && new Date(stall.featured_until).getTime() > currentTime && <span className="mt-2 inline-flex rounded-full bg-lime-100 px-3 py-1 text-sm font-bold text-emerald-900">Featured listing</span>}
                 <p className="mt-2 text-lg text-slate-600">{[stall.location_label, stall.town, stall.county].filter(Boolean).join(', ') || 'Location available on request'}</p>
                 {isListingStale(stall.last_confirmed_at) && <p className="mt-3 inline-block rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{t('ownerNoRecentStallConfirm')}</p>}
                 <div className="mt-6 flex flex-wrap gap-3">
