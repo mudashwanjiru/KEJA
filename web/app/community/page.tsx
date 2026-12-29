@@ -197,9 +197,7 @@ export default function CommunityPage() {
         uploadedPaths.push(storagePath)
       }
 
-      setMessage(post.auto_published_at
-        ? 'Update published. Automated checks passed; it has not been independently verified.'
-        : 'Update held for review because it may duplicate an existing post.')
+      setMessage('Update published automatically. Automated checks passed; it has not been independently verified.')
       setPostBody('')
       setMediaFiles([])
     } catch (error) {
@@ -350,7 +348,7 @@ export default function CommunityPage() {
                 {posting ? 'Submitting...' : 'Publish update'}
               </button>
             </div>
-            <p className="mt-2 text-xs text-slate-500">Complete posts publish after automated checks; possible exact duplicates are held for review. Up to 5 files, 50 MB each.</p>
+            <p className="mt-2 text-xs text-slate-500">Complete posts publish automatically after checks. Automated checks do not independently verify identity or claims. Up to 5 files, 50 MB each.</p>
           </form>
         ) : userId ? (
           <div className="mt-6 border-b border-slate-200 pb-6">

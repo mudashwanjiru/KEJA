@@ -527,9 +527,7 @@ export default function ResidentialLandlordDashboard() {
         if (serviceError) throw serviceError
       }
 
-      setMessage(property.auto_published_at
-        ? 'Property published. Automated checks passed; it has not been independently verified.'
-        : 'Property held for review because it may duplicate an existing listing.')
+      setMessage('Property published automatically. Automated checks passed; it has not been independently verified.')
       setTitle('')
       setDescription('')
       setBuildingName('')

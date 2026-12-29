@@ -313,9 +313,7 @@ export default function LandlordDashboard() {
       setPendingMediaStallId(stall.id)
       await uploadStallMedia(user.id, stall.id, mediaFiles)
       setPendingMediaStallId(null)
-      setMessage(stall.auto_published_at
-        ? 'Stall published. Automated checks passed; it has not been independently verified.'
-        : 'Stall held for review because it may duplicate an existing listing.')
+      setMessage('Stall published automatically. Automated checks passed; it has not been independently verified.')
       setStallNumber('')
       setSizeSqft('')
       setMonthlyRent('')

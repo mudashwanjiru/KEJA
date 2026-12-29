@@ -71,6 +71,7 @@ Run these migrations in order in the Supabase SQL Editor:
 47. `supabase/migrations/20261226000000_property_media_storage_owner_check.sql`
 48. `supabase/migrations/20261227000000_fix_remaining_media_storage_checks.sql`
 49. `supabase/migrations/20261228000000_automate_checked_listing_publication.sql`
+50. `supabase/migrations/20261229000000_publish_complete_listings_without_review.sql`
 
 If the app reports that a database column or function is missing, the Supabase project has not been upgraded to the app's schema. Apply any pending migrations above in order in the Supabase SQL Editor, then reload the app. Do not apply only the newest migration when earlier migrations are still pending.
 
@@ -82,7 +83,7 @@ The public post media migration adds private, multi-file photo/video uploads for
 
 Anonymous posting is disabled. Browsing stays public, while posting requires a confirmed Supabase account and active subscription access where the post type requires it. New eligible owners can start one free month of Starter access with unlimited listings, or choose Pro or Premier immediately. Pro costs KES 500 per month and includes one 30-day promotion boost; Premier costs KES 1,000 per month and includes three 30-day boosts. Included boosts can promote an owner's approved, available homes, rental properties, or commercial stalls. A verified M-Pesa or Pesapal payment grants one month; renewals are prompted manually, not charged automatically. Existing subscribers are not granted a new free month.
 
-The automated listing publication migration publishes complete new property, commercial stall, service provider, vendor community, job, directory, and neighborhood posts after database checks pass. Exact duplicates from the same owner in the same relevant location are left pending for administrator review. Automated checks do not independently verify identity, ownership, credentials, or listing claims; public listings display this limitation. Existing pending listings are not automatically approved by the migration. Incomplete submissions that fail existing form or database validation must be corrected and resubmitted rather than being stored as reviewable drafts.
+Complete new property, commercial stall, service provider, vendor community, job, directory, and neighborhood posts publish automatically after existing access and data validation. Exact duplicates also publish automatically. Migration 50 automatically publishes complete existing pending listings and removes administrator review as a publication step; incomplete legacy rows still need correction. Automated checks do not independently verify identity, ownership, credentials, or listing claims; public listings display this limitation. Incomplete new submissions that fail existing form or database validation must be corrected and resubmitted rather than being stored as drafts.
 
 On default featured/relevance discovery, active Premier listings rank above Pro, and Pro above free Starter listings; an active included or separately paid feature is the next ranking factor. Explicit newest and price sorting remains unchanged. Apply the tier-based listing visibility migration to enable this ordering.
 
@@ -158,7 +159,7 @@ The alert destination must be eligible to receive WhatsApp messages from the con
 
 ## Home Services Directory
 
-The home-services directory is available at `/services`. Customers can filter verified providers by county and service type, view a provider profile, and send a service request after signing in. Providers manage their profile and incoming requests at `/services/provider`; new profiles require administrator approval in `/admin/services` before public listing. Updating a verified profile returns it to pending review. Customer contact details are visible only to the customer and provider. MTAA does not guarantee service quality or set provider prices; customers and providers agree on scope and payment directly.
+The home-services directory is available at `/services`. Customers can filter providers by county and service type, view a provider profile, and send a service request after signing in. Providers manage their profile and incoming requests at `/services/provider`; complete new profiles and updates publish automatically. Customer contact details are visible only to the customer and provider. MTAA does not guarantee service quality or set provider prices; customers and providers agree on scope and payment directly.
 
 ## Land, Commercial, Short Stays, and Property Management
 
@@ -225,7 +226,7 @@ The server verifies M-Pesa transactions with Daraja and card/bank transactions w
 
 ## Vendor Community
 
-The public `/community` feed shows approved updates from vendors with an active subscription. Subscribers can submit text with up to five JPEG, PNG, WebP, MP4, or WebM files (50 MB each). Files remain in a private Supabase Storage bucket and are delivered with short-lived signed URLs after approval. Signed-in users can like and comment; reviewer accounts moderate posts at `/admin/reviews`. The final migration creates all community tables, private storage policies, review rules, and the five-media database limit.
+The public `/community` feed shows updates from vendors with an active subscription. Complete submissions publish automatically after database checks; automated checks do not independently verify their claims. Subscribers can submit text with up to five JPEG, PNG, WebP, MP4, or WebM files (50 MB each). Files remain in a private Supabase Storage bucket and are delivered with short-lived signed URLs. Signed-in users can like and comment; moderators can manage posts at `/admin/reviews` if needed. The final migration creates all community tables, private storage policies, moderation rules, and the five-media database limit.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 

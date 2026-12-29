@@ -286,7 +286,7 @@ export default function CommercialLandlordDashboard() {
                   <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                     <div>
                       <h2 className="text-2xl font-bold">Your listings</h2>
-                      <p className="mt-1 text-sm text-slate-600">Complete listings publish after automated checks; possible exact duplicates remain in review.</p>
+                      <p className="mt-1 text-sm text-slate-600">Complete listings publish automatically after checks. Automated checks do not independently verify listings.</p>
                       {promotionBalance && promotionBalance.allowance > 0 && (
                         <p className="mt-1 text-sm font-medium text-amber-800">
                           {promotionBalance.remaining} included 30-day boost{promotionBalance.remaining === 1 ? '' : 's'} left this subscription month.

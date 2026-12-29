@@ -197,8 +197,8 @@ export default function ServiceProviderWorkspace() {
       setMediaFiles([])
       await loadProfile(user.id)
       setNotice(autoPublishedAt
-        ? 'Provider profile published. Automated checks passed; it has not been independently verified.'
-        : 'Provider profile is pending review.')
+        ? 'Provider profile published automatically. Automated checks passed; it has not been independently verified.'
+        : 'Provider profile saved.')
     } catch (error) {
       console.error('Could not save provider profile:', error)
       setNotice(profileSaved
@@ -238,7 +238,7 @@ export default function ServiceProviderWorkspace() {
       <div className="mx-auto max-w-5xl px-5 py-9 sm:py-12">
         <p className="text-sm font-bold uppercase tracking-wider text-emerald-700">Provider workspace</p>
         <h1 className="mt-1 text-3xl font-extrabold sm:text-4xl">Your home-services profile</h1>
-        <p className="mt-2 text-slate-600">Complete profiles publish after automated checks; possible exact duplicates are held for review. Automated checks do not independently verify credentials or claims.</p>
+        <p className="mt-2 text-slate-600">Complete profiles publish automatically after checks. Automated checks do not independently verify credentials or claims.</p>
         {notice && <p role={isError ? 'alert' : 'status'} className={`mt-5 rounded-lg p-4 text-sm ${isError ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-800'}`}>{notice}</p>}
         {checking ? <p className="py-12 text-center text-slate-600">Checking sign-in…</p>
           : !user ? <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6"><h2 className="text-xl font-bold">Sign in to offer services</h2><p className="mt-2 text-sm text-slate-600">Create an account or sign in to create your provider profile and manage customer requests.</p><Link href="/dashboard" className="mt-4 inline-flex rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white">Sign in or register</Link></section>

@@ -109,9 +109,7 @@ export default function MyListingsPage() {
         : item))
       setForm(null)
       setSelectedId('')
-      setMessage(updated.auto_published_at
-        ? 'Listing updated and published. Automated checks passed; it has not been independently verified.'
-        : 'Listing updated and held for review because it may duplicate an existing listing.')
+      setMessage('Listing updated and published automatically. Automated checks do not independently verify claims.')
     }
     setSaving(false)
   }
@@ -141,7 +139,7 @@ export default function MyListingsPage() {
     <section className="mx-auto max-w-5xl px-5 py-8">
       <p className="text-sm font-bold uppercase tracking-wider text-emerald-800">Provider workspace</p>
       <h1 className="mt-2 text-3xl font-extrabold">My directory listings</h1>
-      <p className="mt-2 text-slate-600">Check listing status, correct details, and remove listings you no longer offer. Updated listings are checked automatically; possible exact duplicates remain in review.</p>
+      <p className="mt-2 text-slate-600">Check listing status, correct details, and remove listings you no longer offer. Complete updates publish automatically after checks.</p>
       {message && <p role={isError ? 'alert' : 'status'} className={`mt-4 rounded-lg p-3 text-sm ${isError ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-900'}`}>{message}</p>}
       {loading ? <p className="mt-6 rounded-xl bg-white p-8 text-center text-slate-600">Loading your listings…</p>
         : listings.length === 0 ? <div className="mt-6 rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center"><p>You have not submitted any directory listings.</p><Link href="/directory" className="mt-3 inline-block font-bold text-emerald-800 underline">Browse or add a listing</Link></div>

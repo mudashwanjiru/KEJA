@@ -146,7 +146,7 @@ export default function HomeServicesPage() {
         {!loading && !error && filteredProviders.length === 0 && (
           <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
             <h3 className="text-lg font-bold">No providers found for those filters</h3>
-            <p className="mt-2 text-sm text-slate-600">Try another county or service. New provider profiles appear after verification.</p>
+            <p className="mt-2 text-sm text-slate-600">Try another county or service. Complete new provider profiles publish automatically after checks.</p>
           </div>
         )}
         {loading && <p className="rounded-xl border border-slate-200 bg-white p-10 text-center text-slate-600">Finding local professionals…</p>}

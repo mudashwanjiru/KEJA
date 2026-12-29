@@ -285,9 +285,7 @@ function DirectoryContent() {
       if (error) throw error
       submittedListingId = listing.id
       await uploadPostMedia(user.id, { column: 'listing_id', id: listing.id }, mediaFiles)
-      setNotice(listing.auto_published_at
-        ? 'Listing published. Automated checks passed; it has not been independently verified.'
-        : 'Listing held for review because it may duplicate an existing listing.')
+      setNotice('Listing published automatically. Automated checks do not independently verify claims.')
       setTitle('')
       setCategory('')
       setDescription('')
@@ -452,14 +450,14 @@ function DirectoryContent() {
           </button></div>
         </div>
 
-        {department === 'health' && <p role="note" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">MTAA reviews submitted listings but does not independently verify healthcare credentials. Confirm a provider&apos;s current registration with the relevant professional regulator. Appointment requests collect logistics only; do not share symptoms or medical records here.</p>}
+        {department === 'health' && <p role="note" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">Listings publish automatically after checks; those checks do not independently verify healthcare credentials. Confirm a provider&apos;s current registration with the relevant professional regulator. Appointment requests collect logistics only; do not share symptoms or medical records here.</p>}
 
         {notice && <p role={isError ? 'alert' : 'status'} className={`mt-5 rounded-xl p-4 text-sm ${isError ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-900'}`}>{notice}</p>}
         {cartNotice && <p role="status" className="mt-3 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900">{cartNotice}</p>}
 
         {showForm && <section className="mt-6 rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm sm:p-7">
           <h3 className="text-xl font-bold">Submit a local listing</h3>
-          {!user ? <div className="mt-3"><p className="text-sm text-slate-600">Sign in to submit a listing. Complete listings publish after automated checks; possible exact duplicates are held for review.</p><Link href="/dashboard" className="mt-4 inline-flex rounded-lg bg-emerald-800 px-4 py-2.5 font-bold text-white hover:bg-emerald-900">Sign in or create account</Link></div>
+          {!user ? <div className="mt-3"><p className="text-sm text-slate-600">Sign in to submit a complete listing. Listings publish automatically after checks; automated checks do not independently verify claims.</p><Link href="/dashboard" className="mt-4 inline-flex rounded-lg bg-emerald-800 px-4 py-2.5 font-bold text-white hover:bg-emerald-900">Sign in or create account</Link></div>
             : department === 'all' ? <p className="mt-3 text-sm text-slate-600">Select one department above before adding a listing.</p>
               : <form onSubmit={submitListing} className="mt-5 grid gap-4 sm:grid-cols-2">
                 <label className="text-sm font-semibold">Department<input disabled value={activeDepartment?.label ?? ''} className="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 font-normal" /></label>
