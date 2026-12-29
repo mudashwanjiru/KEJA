@@ -140,6 +140,7 @@ drop policy if exists stalls_landlord_insert on public.stalls;
 drop policy if exists stalls_public_insert on public.stalls;
 drop policy if exists stalls_insert_guard on public.stalls;
 drop policy if exists stalls_subscriber_pending_insert on public.stalls;
+drop policy if exists stalls_subscriber_insert on public.stalls;
 drop policy if exists stalls_subscription_insert_guard on public.stalls;
 
 create policy stalls_subscriber_insert
