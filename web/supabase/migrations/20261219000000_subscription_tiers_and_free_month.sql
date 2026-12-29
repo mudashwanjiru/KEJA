@@ -14,6 +14,8 @@ alter table public.mpesa_payments
 alter table public.mpesa_payments
   drop constraint if exists mpesa_payments_amount_kes_check;
 alter table public.mpesa_payments
+  drop constraint if exists mpesa_payments_plan_amount_check;
+alter table public.mpesa_payments
   add constraint mpesa_payments_amount_kes_check
     check (amount_kes in (500, 1000)),
   add constraint mpesa_payments_plan_amount_check
@@ -25,6 +27,8 @@ alter table public.pesapal_subscription_payments
 
 alter table public.pesapal_subscription_payments
   drop constraint if exists pesapal_subscription_payments_amount_kes_check;
+alter table public.pesapal_subscription_payments
+  drop constraint if exists pesapal_subscription_payments_plan_amount_check;
 alter table public.pesapal_subscription_payments
   add constraint pesapal_subscription_payments_amount_kes_check
     check (amount_kes in (500, 1000)),
