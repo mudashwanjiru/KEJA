@@ -62,6 +62,7 @@ export default function CommercialLandlordDashboard() {
   const [promotionBalance, setPromotionBalance] = useState<SubscriptionPromotionBalance | null>(null)
   const [claimingPromotion, setClaimingPromotion] = useState<string | null>(null)
   const [uploadingMediaFor, setUploadingMediaFor] = useState<string | null>(null)
+  const [deletingStallId, setDeletingStallId] = useState<string | null>(null)
   const [currentTime, setCurrentTime] = useState<number | null>(null)
 
   useEffect(() => {
@@ -200,6 +201,57 @@ export default function CommercialLandlordDashboard() {
       setError(`Could not add photos/videos to ${stall.stall_number}: ${getErrorMessage(uploadError)}`)
     } finally {
       setUploadingMediaFor(null)
+    }
+  }
+
+  async function deleteStall(stall: Stall) {
+    if (!user || !window.confirm(
+      `Permanently delete "${stall.stall_number}" at ${stall.location_label}? This also removes its applications and cannot be undone.`
+    )) return
+
+    setDeletingStallId(stall.id)
+    setError('')
+    setNotice('')
+    try {
+      const { data: mediaRows, error: mediaError } = await supabase
+        .from('stall_media')
+        .select('storage_path')
+        .eq('stall_id', stall.id)
+      if (mediaError) throw mediaError
+
+      const { data: deletedRows, error: deleteError } = await supabase
+        .from('stalls')
+        .delete()
+        .eq('id', stall.id)
+        .eq('owner_id', user.id)
+        .select('id')
+      if (deleteError) throw deleteError
+      if (!deletedRows?.length) throw new Error('The listing was not found or you do not have permission to delete it.')
+
+      setStalls((current) => current.filter((item) => item.id !== stall.id))
+      setInquiries((current) => current.filter((item) => item.stall_id !== stall.id))
+      if (pinEditingId === stall.id) {
+        setPinEditingId(null)
+        setSelectedPin(null)
+      }
+
+      const mediaPaths = (mediaRows ?? []).map((item) => item.storage_path)
+      if (mediaPaths.length > 0) {
+        const { error: cleanupError } = await supabase.storage
+          .from('commercial-stall-media')
+          .remove(mediaPaths)
+        if (cleanupError) {
+          console.error('Stall was deleted, but its media could not be removed:', cleanupError)
+          setNotice(`Listing deleted. Some photos/videos could not be cleaned up: ${getErrorMessage(cleanupError)}`)
+          return
+        }
+      }
+      setNotice(`Listing "${stall.stall_number}" deleted.`)
+    } catch (deleteError) {
+      console.error('Could not delete commercial stall:', deleteError)
+      setError(`Could not delete "${stall.stall_number}": ${getErrorMessage(deleteError)}`)
+    } finally {
+      setDeletingStallId(null)
     }
   }
 
@@ -374,6 +426,14 @@ export default function CommercialLandlordDashboard() {
                                     className="mt-1 block w-full text-xs font-normal text-slate-600 file:mr-2 file:rounded-md file:border-0 file:bg-blue-50 file:px-2 file:py-1 file:text-xs file:font-semibold file:text-blue-700"
                                   />
                                 </label>
+                                <button
+                                  type="button"
+                                  disabled={deletingStallId !== null || uploadingMediaFor !== null}
+                                  onClick={() => void deleteStall(stall)}
+                                  className="block text-left text-xs font-semibold text-rose-700 underline disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  {deletingStallId === stall.id ? 'Deleting listing…' : 'Delete listing'}
+                                </button>
                                 {isListingStale(stall.last_confirmed_at) ? (
                                   <>
                                     <span className="block text-xs text-amber-800">Not confirmed in {LISTING_CONFIRMATION_INTERVAL_DAYS} days</span>
