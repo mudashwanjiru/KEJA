@@ -69,6 +69,7 @@ Run these migrations in order in the Supabase SQL Editor:
 45. `supabase/migrations/20261224000000_restore_commercial_stall_media_storage_policies.sql`
 46. `supabase/migrations/20261225000000_vendor_storage_policy_owner_checks.sql`
 47. `supabase/migrations/20261226000000_property_media_storage_owner_check.sql`
+48. `supabase/migrations/20261227000000_fix_remaining_media_storage_checks.sql`
 
 If the app reports that a database column or function is missing, the Supabase project has not been upgraded to the app's schema. Apply any pending migrations above in order in the Supabase SQL Editor, then reload the app. Do not apply only the newest migration when earlier migrations are still pending.
 
