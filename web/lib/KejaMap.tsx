@@ -44,13 +44,17 @@ export default function KejaMap({
   const drawAreaRef = useRef(drawArea)
   const selectedAreaRef = useRef(selectedArea)
   const onAreaPointAddRef = useRef(onAreaPointAdd)
+  const selectableRef = useRef(selectable)
+  const onPointSelectRef = useRef(onPointSelect)
   const [mapError, setMapError] = useState('')
 
   useEffect(() => {
     drawAreaRef.current = drawArea
     selectedAreaRef.current = selectedArea
     onAreaPointAddRef.current = onAreaPointAdd
-  }, [drawArea, selectedArea, onAreaPointAdd])
+    selectableRef.current = selectable
+    onPointSelectRef.current = onPointSelect
+  }, [drawArea, selectedArea, onAreaPointAdd, onPointSelect, selectable])
 
   useEffect(() => {
     let active = true
@@ -105,6 +109,22 @@ export default function KejaMap({
           }
         })
 
+        const handleMapClick = (event: MouseEvent) => {
+          if (event.target instanceof Element && event.target.closest('.leaflet-control')) return
+          const latlng = map!.mouseEventToLatLng(event)
+          const point = {
+            latitude: Number(latlng.lat.toFixed(6)),
+            longitude: Number(latlng.lng.toFixed(6)),
+          }
+          if (drawAreaRef.current && onAreaPointAddRef.current) {
+            onAreaPointAddRef.current(point)
+          } else if (selectableRef.current) {
+            onPointSelectRef.current?.(point)
+          }
+        }
+        map.getContainer().addEventListener('click', handleMapClick, true)
+        map.getContainer().style.cursor = selectable || drawAreaRef.current ? 'crosshair' : ''
+
         if (selectedPoint) {
           L.circleMarker([selectedPoint.latitude, selectedPoint.longitude], {
             radius: 9,
@@ -121,17 +141,6 @@ export default function KejaMap({
             : L.polyline(vertices, { color: '#047857', dashArray: '6 6', weight: 3 }).addTo(map)
         }
 
-        map.on('click', (event) => {
-          const point = {
-            latitude: Number(event.latlng.lat.toFixed(6)),
-            longitude: Number(event.latlng.lng.toFixed(6)),
-          }
-          if (drawAreaRef.current && onAreaPointAddRef.current) {
-            onAreaPointAddRef.current(point)
-          } else if (selectable && onPointSelect) {
-            onPointSelect(point)
-          }
-        })
         window.setTimeout(() => map?.invalidateSize(), 0)
       } catch (error) {
         console.error('Could not initialize MTAA map:', error)

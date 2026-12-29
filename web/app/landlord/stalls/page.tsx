@@ -177,25 +177,31 @@ export default function CommercialLandlordDashboard() {
 
   const saveStallPin = async () => {
     if (!pinEditingId || !selectedPin) return
+    const stallId = pinEditingId
+    const point = selectedPin
     setSavingPin(true)
     setNotice('')
     setError('')
-    const { error: saveError } = await supabase.rpc('set_commercial_stall_map_point', {
-      p_stall_id: pinEditingId,
-      p_latitude: selectedPin.latitude,
-      p_longitude: selectedPin.longitude,
-    })
-    if (saveError) {
-      setError(getErrorMessage(saveError))
-    } else {
-      setStalls((current) => current.map((stall) => stall.id === pinEditingId
-        ? { ...stall, latitude: selectedPin.latitude, longitude: selectedPin.longitude }
+    try {
+      const { error: saveError } = await supabase.rpc('set_commercial_stall_map_point', {
+        p_stall_id: stallId,
+        p_latitude: point.latitude,
+        p_longitude: point.longitude,
+      })
+      if (saveError) throw saveError
+
+      setStalls((current) => current.map((stall) => stall.id === stallId
+        ? { ...stall, latitude: point.latitude, longitude: point.longitude }
         : stall))
       setNotice('Approximate map pin saved. Public map pins are rounded for privacy.')
       setPinEditingId(null)
       setSelectedPin(null)
+    } catch (saveError) {
+      console.error('Could not save commercial stall map pin:', saveError)
+      setError(`Could not save approximate map pin: ${getErrorMessage(saveError)}`)
+    } finally {
+      setSavingPin(false)
     }
-    setSavingPin(false)
   }
 
   const applyIncludedPromotion = async (stallId: string) => {
