@@ -73,6 +73,7 @@ Run these migrations in order in the Supabase SQL Editor:
 49. `supabase/migrations/20261228000000_automate_checked_listing_publication.sql`
 50. `supabase/migrations/20261229000000_publish_complete_listings_without_review.sql`
 51. `supabase/migrations/20261229000100_allow_landlords_to_delete_their_stalls.sql`
+52. `supabase/migrations/20261229000200_allow_landlords_to_update_stall_availability.sql`
 
 If the app reports that a database column or function is missing, the Supabase project has not been upgraded to the app's schema. Apply any pending migrations above in order in the Supabase SQL Editor, then reload the app. Do not apply only the newest migration when earlier migrations are still pending.
 
@@ -88,7 +89,7 @@ Complete new property, commercial stall, service provider, vendor community, job
 
 On default featured/relevance discovery, active Premier listings rank above Pro, and Pro above free Starter listings; an active included or separately paid feature is the next ranking factor. Explicit newest and price sorting remains unchanged. Apply the tier-based listing visibility migration to enable this ordering.
 
-The commercial marketplace migration adds stall location, category, and description fields, and creates a private inquiry/application workflow. Public visitors can browse approved stalls and filter by location, category, availability, and budget. Applicants must sign in to contact a landlord. Landlords can review their listings, remove their own listings, and respond to applications at `/landlord/stalls`; deleting a stall also removes its applications. Inquiry contact details are visible only to the applicant and the stall owner.
+The commercial marketplace migration adds stall location, category, and description fields, and creates a private inquiry/application workflow. Public visitors can browse approved vacant stalls and filter by location, category, availability, and budget. Applicants must sign in to contact a landlord. Landlords can change their stall availability between vacant and occupied, review their listings, remove their own listings, and respond to applications at `/landlord/stalls`; deleting a stall also removes its applications. Inquiry contact details are visible only to the applicant and the stall owner.
 
 The commercial stall media migration adds private photo and video storage for commercial listings. Landlords can upload up to 10 photos and 2 videos (50 MB each) when posting at `/post` or `/dashboard`, or add media to an existing stall at `/landlord/stalls`. Approved active listings show their gallery on the stall detail page; original media is delivered through short-lived signed URLs.
 

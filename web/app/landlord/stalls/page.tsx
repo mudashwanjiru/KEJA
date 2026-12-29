@@ -63,6 +63,7 @@ export default function CommercialLandlordDashboard() {
   const [claimingPromotion, setClaimingPromotion] = useState<string | null>(null)
   const [uploadingMediaFor, setUploadingMediaFor] = useState<string | null>(null)
   const [deletingStallId, setDeletingStallId] = useState<string | null>(null)
+  const [savingAvailabilityFor, setSavingAvailabilityFor] = useState<string | null>(null)
   const [currentTime, setCurrentTime] = useState<number | null>(null)
 
   useEffect(() => {
@@ -255,6 +256,34 @@ export default function CommercialLandlordDashboard() {
     }
   }
 
+  async function updateAvailability(stall: Stall, status: 'vacant' | 'occupied') {
+    if (!user || status === stall.status.toLowerCase()) return
+
+    setSavingAvailabilityFor(stall.id)
+    setError('')
+    setNotice('')
+    try {
+      const { data, error: updateError } = await supabase
+        .from('stalls')
+        .update({ status })
+        .eq('id', stall.id)
+        .eq('owner_id', user.id)
+        .select('id,status')
+        .single()
+      if (updateError) throw updateError
+
+      setStalls((current) => current.map((item) => item.id === stall.id
+        ? { ...item, status: data.status }
+        : item))
+      setNotice(`${stall.stall_number} marked ${status}.`)
+    } catch (updateError) {
+      console.error('Could not update stall availability:', updateError)
+      setError(`Could not update ${stall.stall_number}: ${getErrorMessage(updateError)}`)
+    } finally {
+      setSavingAvailabilityFor(null)
+    }
+  }
+
   const confirmStallFreshness = async (stall: Stall) => {
     setNotice('')
     const { data, error: confirmError } = await supabase.rpc('confirm_keja_listing_freshness', {
@@ -408,7 +437,24 @@ export default function CommercialLandlordDashboard() {
                               <td className="px-4 py-4"><p className="font-semibold">{stall.stall_number}</p><p className="mt-1 text-xs text-slate-500">{stall.category}{stall.size_sqft ? ` · ${stall.size_sqft} sq. ft.` : ''}</p>{currentTime !== null && stall.featured_until && new Date(stall.featured_until).getTime() > currentTime && <p className="mt-1 text-xs font-semibold text-amber-700">Featured until {new Date(stall.featured_until).toLocaleDateString()}</p>}</td>
                               <td className="px-4 py-4 text-slate-600">{[stall.location_label, stall.town, stall.county].filter(Boolean).join(', ')}</td>
                               <td className="px-4 py-4 font-semibold">{formatKes(stall.monthly_rent)} / mo</td>
-                              <td className="px-4 py-4 capitalize text-slate-600">{stall.status}</td>
+                              <td className="px-4 py-4">
+                                <label className="sr-only" htmlFor={`availability-${stall.id}`}>Availability for {stall.stall_number}</label>
+                                <select
+                                  id={`availability-${stall.id}`}
+                                  value={stall.status.toLowerCase()}
+                                  disabled={savingAvailabilityFor !== null}
+                                  onChange={(event) => {
+                                    if (event.target.value === 'vacant' || event.target.value === 'occupied') {
+                                      void updateAvailability(stall, event.target.value)
+                                    }
+                                  }}
+                                  className="rounded-md border border-slate-300 bg-white px-2 py-1.5 capitalize text-slate-700 disabled:opacity-60"
+                                >
+                                  <option value="vacant">Vacant</option>
+                                  <option value="occupied">Occupied</option>
+                                </select>
+                                {savingAvailabilityFor === stall.id && <span className="ml-2 text-xs text-slate-500">Saving…</span>}
+                              </td>
                               <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${stall.review_status === 'approved' ? 'bg-emerald-100 text-emerald-800' : stall.review_status === 'rejected' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'}`}>{stall.review_status}</span><AutomatedPublicationNotice publishedAt={stall.auto_published_at} /></td>
                               <td className="space-y-2 px-4 py-4">
                                 <label className="block text-xs font-semibold text-blue-700">
