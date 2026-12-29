@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { getErrorMessage } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
+import { getStallMediaValidationError, uploadStallMedia } from '@/lib/stallMedia'
+import { MAX_LISTING_PHOTOS, MAX_LISTING_VIDEOS } from '@/lib/listingMedia'
 import KejaMap from '@/lib/KejaMap'
 import { isListingStale, LISTING_CONFIRMATION_INTERVAL_DAYS } from '@/lib/listingFreshness'
 import AutomatedPublicationNotice from '@/lib/AutomatedPublicationNotice'
@@ -59,6 +61,7 @@ export default function CommercialLandlordDashboard() {
   const [savingPin, setSavingPin] = useState(false)
   const [promotionBalance, setPromotionBalance] = useState<SubscriptionPromotionBalance | null>(null)
   const [claimingPromotion, setClaimingPromotion] = useState<string | null>(null)
+  const [uploadingMediaFor, setUploadingMediaFor] = useState<string | null>(null)
   const [currentTime, setCurrentTime] = useState<number | null>(null)
 
   useEffect(() => {
@@ -157,6 +160,46 @@ export default function CommercialLandlordDashboard() {
       setNotice(`Could not update application: ${getErrorMessage(updateError)}`)
     } finally {
       setUpdatingInquiry(null)
+    }
+  }
+
+  async function addStallMedia(stall: Stall, files: File[]) {
+    if (!user || files.length === 0) return
+    const validationError = getStallMediaValidationError(files)
+    if (validationError) {
+      setError(validationError)
+      return
+    }
+
+    setUploadingMediaFor(stall.id)
+    setError('')
+    setNotice('')
+    try {
+      const { data: existingMedia, error: existingMediaError } = await supabase
+        .from('stall_media')
+        .select('media_type')
+        .eq('stall_id', stall.id)
+      if (existingMediaError) throw existingMediaError
+
+      const existingPhotos = (existingMedia ?? []).filter((item) => item.media_type === 'image').length
+      const existingVideos = (existingMedia ?? []).filter((item) => item.media_type === 'video').length
+      const newPhotos = files.filter((file) => file.type.startsWith('image/')).length
+      const newVideos = files.filter((file) => file.type.startsWith('video/')).length
+      if (existingPhotos + newPhotos > MAX_LISTING_PHOTOS) {
+        throw new Error(`This stall can have no more than ${MAX_LISTING_PHOTOS} photos.`)
+      }
+      if (existingVideos + newVideos > MAX_LISTING_VIDEOS) {
+        throw new Error(`This stall can have no more than ${MAX_LISTING_VIDEOS} videos.`)
+      }
+
+      await uploadStallMedia(user.id, stall.id, files)
+      setNotice(`Photos/videos added to ${stall.stall_number}.`)
+      await loadDashboard(user.id)
+    } catch (uploadError) {
+      console.error('Could not add photos/videos to stall:', uploadError)
+      setError(`Could not add photos/videos to ${stall.stall_number}: ${getErrorMessage(uploadError)}`)
+    } finally {
+      setUploadingMediaFor(null)
     }
   }
 
@@ -316,6 +359,21 @@ export default function CommercialLandlordDashboard() {
                               <td className="px-4 py-4 capitalize text-slate-600">{stall.status}</td>
                               <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${stall.review_status === 'approved' ? 'bg-emerald-100 text-emerald-800' : stall.review_status === 'rejected' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'}`}>{stall.review_status}</span><AutomatedPublicationNotice publishedAt={stall.auto_published_at} /></td>
                               <td className="space-y-2 px-4 py-4">
+                                <label className="block text-xs font-semibold text-blue-700">
+                                  {uploadingMediaFor === stall.id ? 'Uploading photos/videos…' : 'Add photos/videos'}
+                                  <input
+                                    type="file"
+                                    multiple
+                                    accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
+                                    disabled={uploadingMediaFor !== null}
+                                    onChange={(event) => {
+                                      const files = Array.from(event.currentTarget.files ?? [])
+                                      event.currentTarget.value = ''
+                                      if (files.length > 0) void addStallMedia(stall, files)
+                                    }}
+                                    className="mt-1 block w-full text-xs font-normal text-slate-600 file:mr-2 file:rounded-md file:border-0 file:bg-blue-50 file:px-2 file:py-1 file:text-xs file:font-semibold file:text-blue-700"
+                                  />
+                                </label>
                                 {isListingStale(stall.last_confirmed_at) ? (
                                   <>
                                     <span className="block text-xs text-amber-800">Not confirmed in {LISTING_CONFIRMATION_INTERVAL_DAYS} days</span>

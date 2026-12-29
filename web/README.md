@@ -89,7 +89,7 @@ On default featured/relevance discovery, active Premier listings rank above Pro,
 
 The commercial marketplace migration adds stall location, category, and description fields, and creates a private inquiry/application workflow. Public visitors can browse approved stalls and filter by location, category, availability, and budget. Applicants must sign in to contact a landlord. Landlords can review their listings and respond to applications at `/landlord/stalls`; inquiry contact details are visible only to the applicant and the stall owner.
 
-The commercial stall media migration adds private photo and video storage for commercial listings. Landlords can upload up to 10 photos and 2 videos (50 MB each) when posting at `/post` or `/dashboard`. Approved active listings show their gallery on the stall detail page; original media is delivered through short-lived signed URLs.
+The commercial stall media migration adds private photo and video storage for commercial listings. Landlords can upload up to 10 photos and 2 videos (50 MB each) when posting at `/post` or `/dashboard`, or add media to an existing stall at `/landlord/stalls`. Approved active listings show their gallery on the stall detail page; original media is delivered through short-lived signed URLs.
 
 The listing media limit migration enforces the 10-photo and 2-video caps for residential properties and commercial stalls in both the upload forms and database.
 

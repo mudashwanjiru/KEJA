@@ -58,8 +58,7 @@ export async function uploadStallMedia(
     }
     const { error: metadataCleanupError } = await supabase.from('stall_media')
       .delete()
-      .eq('stall_id', stallId)
-      .eq('owner_id', ownerId)
+      .in('storage_path', media.map((item) => item.storage_path))
     if (metadataCleanupError) {
       console.error('Could not clean up stall media records:', metadataCleanupError.message)
     }
