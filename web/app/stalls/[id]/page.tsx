@@ -67,15 +67,15 @@ function StallDetailContent() {
 
     async function loadPage() {
       try {
-        const [{ data, error }, { data: authData, error: authError }] = await Promise.all([
+        const [{ data, error }, { data: sessionData, error: sessionError }] = await Promise.all([
           supabase.from('stalls')
             .select('id,stall_number,monthly_rent,size_sqft,status,auto_published_at,location_label,county,town,category,description,featured_until,last_confirmed_at')
             .eq('id', id)
             .maybeSingle(),
-          supabase.auth.getUser(),
+          supabase.auth.getSession(),
         ])
         if (error) throw error
-        if (authError) throw authError
+        if (sessionError) throw sessionError
         let mediaRows: StallMedia[] = []
         if (data) {
           const { data: rows, error: mediaError } = await supabase
@@ -104,7 +104,7 @@ function StallDetailContent() {
         }
         if (isMounted) {
           setStall(data as Stall | null)
-          setUser(authData.user)
+          setUser(sessionData.session?.user ?? null)
           setMedia(mediaRows)
         }
       } catch (error) {
