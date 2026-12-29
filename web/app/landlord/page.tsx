@@ -374,7 +374,7 @@ export default function ResidentialLandlordDashboard() {
     event.preventDefault()
     if (!userId) return
     if (!hasActiveSubscription) {
-      setMessage('An active monthly subscription is required before you can submit a property.')
+      setMessage('Start your free month or choose a paid plan before submitting a property.')
       setHasError(true)
       return
     }
@@ -979,8 +979,8 @@ export default function ResidentialLandlordDashboard() {
             <button type="submit" disabled={saving} className="w-full rounded-lg bg-blue-700 px-4 py-3 font-semibold text-white hover:bg-blue-800 disabled:opacity-50">{saving ? 'Publishing...' : 'Publish property'}</button>
           </form> : <section className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-5">
             <h2 className="text-xl font-bold">Subscribe to list properties</h2>
-            <p className="text-sm text-amber-950">An active monthly subscription is required to submit homes. After payment, your verified properties will appear automatically; if your subscription expires, your properties will no longer be publicly visible until you renew.</p>
-            <Link href="/dashboard/billing" className="inline-block rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white hover:bg-blue-800">View subscription</Link>
+            <p className="text-sm text-amber-950">Start your free month or choose a monthly plan to submit homes. You can post unlimited listings while access is active. Verified properties appear automatically and are hidden publicly if access expires.</p>
+            <Link href="/dashboard/billing" className="inline-block rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white hover:bg-blue-800">Start free month / view plans</Link>
           </section>}
         </div>
 

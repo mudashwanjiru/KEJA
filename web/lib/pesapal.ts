@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { SUBSCRIPTION_PRICE_KES } from '@/lib/subscription'
+import type { PaidSubscriptionPlan } from '@/lib/subscription'
 
 interface PesapalConfig {
   baseUrl: string
@@ -138,6 +138,8 @@ export async function createPesapalSubscriptionOrder(input: {
   requestId: string
   email: string
   displayName: string
+  plan: PaidSubscriptionPlan
+  amountKes: number
 }): Promise<{ orderTrackingId: string; redirectUrl: string }> {
   const config = getPesapalConfig()
   const accessToken = await getAccessToken(config)
@@ -160,8 +162,8 @@ export async function createPesapalSubscriptionOrder(input: {
       body: JSON.stringify({
         id: input.requestId,
         currency: 'KES',
-        amount: String(SUBSCRIPTION_PRICE_KES),
-        description: 'MTAA monthly listing subscription',
+        amount: String(input.amountKes),
+        description: `MTAA ${input.plan} monthly listing subscription`,
         callback_url: callbackUrl.toString(),
         notification_id: notificationId,
         billing_address: {

@@ -1,6 +1,6 @@
 import { createSupabaseAdmin } from '@/lib/supabaseAdmin'
 import { createPesapalSubscriptionOrder } from '@/lib/pesapal'
-import { SUBSCRIPTION_PRICE_KES } from '@/lib/subscription'
+import { getPaidSubscriptionPlan, getSubscriptionPlanPrice } from '@/lib/subscription'
 import { withApiMonitoring } from '@/lib/adminMonitoring'
 
 
@@ -30,8 +30,16 @@ async function postHandler(request: Request) {
     && typeof input.email === 'string'
     ? input.email.trim().toLowerCase()
     : ''
+  const plan = typeof input === 'object' && input !== null && 'plan' in input
+    ? input.plan
+    : null
+  const paidPlan = getPaidSubscriptionPlan(plan)
+  const amountKes = getSubscriptionPlanPrice(paidPlan)
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     return Response.json({ error: 'Enter a valid email address for the secure checkout.' }, { status: 400 })
+  }
+  if (!paidPlan || amountKes === null) {
+    return Response.json({ error: 'Choose a valid subscription plan.' }, { status: 400 })
   }
 
   if (
@@ -98,7 +106,8 @@ async function postHandler(request: Request) {
     const { error: insertError } = await admin.from('pesapal_subscription_payments').insert({
       request_id: requestId,
       user_id: userId,
-      amount_kes: SUBSCRIPTION_PRICE_KES,
+      amount_kes: amountKes,
+      plan: paidPlan,
       currency: 'KES',
       merchant_reference: requestId,
     })
@@ -111,6 +120,8 @@ async function postHandler(request: Request) {
       const { orderTrackingId, redirectUrl } = await createPesapalSubscriptionOrder({
         requestId,
         email,
+        plan: paidPlan,
+        amountKes,
         displayName: typeof authData.user.user_metadata?.full_name === 'string'
           ? authData.user.user_metadata.full_name
           : 'MTAA Member',

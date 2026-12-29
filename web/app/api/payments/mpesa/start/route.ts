@@ -1,6 +1,6 @@
 import { createSupabaseAdmin } from '@/lib/supabaseAdmin'
 import { getMissingMpesaEnvironmentVariables, initiateStkPush, normalizeKenyanPhone } from '@/lib/mpesa'
-import { SUBSCRIPTION_PRICE_KES } from '@/lib/subscription'
+import { getPaidSubscriptionPlan, getSubscriptionPlanPrice } from '@/lib/subscription'
 import { withApiMonitoring } from '@/lib/adminMonitoring'
 
 
@@ -26,8 +26,16 @@ async function postHandler(request: Request) {
     && typeof input.phoneNumber === 'string'
     ? normalizeKenyanPhone(input.phoneNumber)
     : null
+  const plan = typeof input === 'object' && input !== null && 'plan' in input
+    ? input.plan
+    : null
+  const paidPlan = getPaidSubscriptionPlan(plan)
+  const amountKes = getSubscriptionPlanPrice(paidPlan)
   if (!phoneNumber) {
     return Response.json({ error: 'Enter a valid Kenyan M-Pesa phone number.' }, { status: 400 })
+  }
+  if (!paidPlan || amountKes === null) {
+    return Response.json({ error: 'Choose a valid subscription plan.' }, { status: 400 })
   }
 
   const missingSettings = getMissingMpesaEnvironmentVariables()
@@ -89,7 +97,8 @@ async function postHandler(request: Request) {
       request_id: requestId,
       user_id: userId,
       phone_number: phoneNumber,
-      amount_kes: SUBSCRIPTION_PRICE_KES,
+      amount_kes: amountKes,
+      plan: paidPlan,
     })
 
     if (insertError?.code === '23505') {
@@ -99,7 +108,7 @@ async function postHandler(request: Request) {
 
     let stkAccepted = false
     try {
-      const stk = await initiateStkPush(phoneNumber, SUBSCRIPTION_PRICE_KES)
+      const stk = await initiateStkPush(phoneNumber, amountKes)
       stkAccepted = true
       const { error: updateError } = await admin
         .from('mpesa_payments')

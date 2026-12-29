@@ -251,7 +251,7 @@ export default function LandlordDashboard() {
   const handleAddStall = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!user || !subscriptionActive) {
-      setMessage('An active subscription is required. Subscribe to list a stall.')
+      setMessage('Start your free month or choose a paid plan to list a stall.')
       return
     }
     const mediaValidationError = getStallMediaValidationError(mediaFiles)
@@ -277,7 +277,7 @@ export default function LandlordDashboard() {
       } else if (/row-level security|violates.*policy/i.test(message)) {
         console.warn('Stall insert blocked by Supabase access rules:', message)
         setMessage(
-          'An active subscription is required to list stalls. Check your subscription or subscribe to continue.'
+          'Start your free month or choose a paid plan before listing a stall.'
         )
       } else {
         console.error('Error adding stall:', message)
@@ -406,7 +406,7 @@ export default function LandlordDashboard() {
             <p className="text-sm text-slate-600 mb-5">
               {authMode === 'signin'
                 ? 'Sign in to manage listings, contact providers, or continue posting.'
-                : 'Create an account and confirm your email. An active subscription is required before submitting listings for review.'}
+                : 'Create an account and confirm your email. Your first month is free for unlimited listings.'}
             </p>
             <div className="mb-5 grid grid-cols-2 rounded-lg border border-slate-300 p-1" role="group" aria-label="Account action">
               <button
@@ -496,7 +496,7 @@ export default function LandlordDashboard() {
               </button>
             </form>
             <p className="mt-5 border-t border-slate-200 pt-4 text-sm text-slate-600">
-              Posting steps: create an account → confirm your email → activate a subscription → submit your listing for review. Browsing is free.
+              Posting steps: create an account → confirm your email → start your free month or choose a plan → submit your listing for review. Browsing is free.
             </p>
           </section>
         ) : (
@@ -505,15 +505,15 @@ export default function LandlordDashboard() {
               <p className="py-8 text-slate-600">Checking subscription...</p>
             ) : !subscriptionActive ? (
               <div className="py-4">
-                <h2 className="text-xl font-bold text-slate-800">Subscription required</h2>
+                <h2 className="text-xl font-bold text-slate-800">Start posting</h2>
                 <p className="mt-2 text-sm text-slate-600">
                   {subscriptionUntil
                     ? `Your listing access ended ${new Date(subscriptionUntil).toLocaleDateString()}.`
-                    : 'Subscribe for KES 1,000 per month to submit stalls for review.'}
+                    : 'Start your free month, then choose Pro (KES 500/month) or Premier (KES 1,000/month) if you want to continue.'}
                 </p>
                 {subscriptionError && <p role="alert" className="mt-3 text-sm text-red-700">{subscriptionError}</p>}
                 <Link href="/dashboard/billing" className="mt-5 inline-block rounded-md bg-blue-700 px-5 py-3 font-semibold text-white hover:bg-blue-800">
-                  View subscription
+                  Start free month / view plans
                 </Link>
               </div>
             ) : (

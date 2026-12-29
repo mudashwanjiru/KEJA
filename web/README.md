@@ -61,6 +61,7 @@ Run these migrations in order in the Supabase SQL Editor:
 37. `supabase/migrations/20261217000300_admin_alert_attempt_tracking.sql`
 38. `supabase/migrations/20261218000100_public_property_reviews_view.sql`
 39. `supabase/migrations/20261218000200_rental_property_offers.sql`
+40. `supabase/migrations/20261219000000_subscription_tiers_and_free_month.sql`
 
 If the app reports that a database column or function is missing, the Supabase project has not been upgraded to the app's schema. Apply any pending migrations above in order in the Supabase SQL Editor, then reload the app. Do not apply only the newest migration when earlier migrations are still pending.
 
@@ -70,7 +71,7 @@ The public property review-policy access migration grants anonymous queries only
 
 The public post media migration adds private, multi-file photo/video uploads for directory listings, service provider profiles, job posts, neighborhood places, and notices. Posts may include up to 12 JPEG, PNG, WebP, MP4, or WebM files (50 MB each). Media is shown publicly only when its associated post is approved, verified, or open. Commercial stall listings, rental properties, and vendor community updates already have their own media workflows.
 
-Anonymous posting is disabled. Browsing stays public, while posting requires a confirmed Supabase account and an active KES 1,000 subscription. A verified M-Pesa or Pesapal payment grants one month; renewals are prompted manually, not charged automatically. Stall submissions remain pending until an approved reviewer approves them. Existing stalls are moved to pending by the review migration and need an active owner subscription before they appear publicly.
+Anonymous posting is disabled. Browsing stays public, while posting requires a confirmed Supabase account and active subscription access. New eligible owners can start one free month of Starter access with unlimited listings. After that, Pro costs KES 500 per month and Premier costs KES 1,000 per month. A verified M-Pesa or Pesapal payment grants one month; renewals are prompted manually, not charged automatically. Existing subscribers are not granted a new free month. Stall submissions remain pending until an approved reviewer approves them. Existing stalls are moved to pending by the review migration and need active owner access before they appear publicly.
 
 The commercial marketplace migration adds stall location, category, and description fields, and creates a private inquiry/application workflow. Public visitors can browse approved stalls and filter by location, category, availability, and budget. Applicants must sign in to contact a landlord. Landlords can review their listings and respond to applications at `/landlord/stalls`; inquiry contact details are visible only to the applicant and the stall owner.
 

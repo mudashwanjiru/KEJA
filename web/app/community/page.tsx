@@ -139,7 +139,7 @@ export default function CommunityPage() {
   const handleCreatePost = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!userId || !hasActiveSubscription) {
-      setMessage('An active subscription is required to share a vendor update.')
+      setMessage('Start your free month or choose a paid plan to share a vendor update.')
       setHasError(true)
       return
     }
@@ -343,7 +343,7 @@ export default function CommunityPage() {
           </form>
         ) : userId ? (
           <div className="mt-6 border-b border-slate-200 pb-6">
-            <p className="text-sm text-slate-700">An active subscription is required to share vendor updates.</p>
+            <p className="text-sm text-slate-700">Start your free month or choose a paid plan to share vendor updates.</p>
             <Link href="/dashboard/billing" className="mt-3 inline-block rounded-md bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800">
               View subscription
             </Link>

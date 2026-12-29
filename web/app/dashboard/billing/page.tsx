@@ -4,7 +4,12 @@ import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { getErrorMessage } from '@/lib/errors'
-import { getSubscriptionErrorMessage, SUBSCRIPTION_PRICE_KES } from '@/lib/subscription'
+import {
+  getSubscriptionErrorMessage,
+  SUBSCRIPTION_PLAN_LABELS,
+  SUBSCRIPTION_PLAN_PRICES,
+  type PaidSubscriptionPlan,
+} from '@/lib/subscription'
 
 interface PaymentStatusResponse {
   status?: 'pending' | 'paid' | 'failed'
@@ -15,15 +20,28 @@ interface PaymentStatusResponse {
   message?: string
 }
 
-async function getSubscriptionExpiry(userId: string): Promise<string | null> {
+interface SubscriptionInfo {
+  activeUntil: string | null
+  plan: 'starter' | PaidSubscriptionPlan | null
+  freeMonthUsed: boolean
+}
+
+async function getSubscriptionInfo(userId: string): Promise<SubscriptionInfo> {
   const { data, error } = await supabase
     .from('subscriptions')
-    .select('active_until')
+    .select('active_until,plan,free_month_used_at')
     .eq('user_id', userId)
     .maybeSingle()
 
   if (error) throw error
-  return data?.active_until ?? null
+  const plan = data?.plan === 'starter' || data?.plan === 'pro' || data?.plan === 'premier'
+    ? data.plan
+    : null
+  return {
+    activeUntil: data?.active_until ?? null,
+    plan,
+    freeMonthUsed: Boolean(data?.free_month_used_at),
+  }
 }
 
 export default function BillingPage() {
@@ -32,7 +50,11 @@ export default function BillingPage() {
   const [authChecking, setAuthChecking] = useState(true)
   const [subscriptionChecking, setSubscriptionChecking] = useState(false)
   const [activeUntil, setActiveUntil] = useState<string | null>(null)
+  const [subscriptionPlan, setSubscriptionPlan] = useState<SubscriptionInfo['plan']>(null)
+  const [freeMonthUsed, setFreeMonthUsed] = useState(false)
   const [hasActiveSubscription, setHasActiveSubscription] = useState(false)
+  const [selectedPlan, setSelectedPlan] = useState<PaidSubscriptionPlan>('pro')
+  const [startingFreeMonth, setStartingFreeMonth] = useState(false)
   const [phoneNumber, setPhoneNumber] = useState('')
   const [checkoutEmail, setCheckoutEmail] = useState('')
   const [paymentGateway, setPaymentGateway] = useState<'mpesa' | 'pesapal'>('mpesa')
@@ -65,10 +87,14 @@ export default function BillingPage() {
 
       setSubscriptionChecking(true)
       try {
-        const expiry = await getSubscriptionExpiry(session.user.id)
+        const subscription = await getSubscriptionInfo(session.user.id)
         if (isMounted) {
-          setActiveUntil(expiry)
-          setHasActiveSubscription(expiry !== null && new Date(expiry).getTime() > Date.now())
+          setActiveUntil(subscription.activeUntil)
+          setSubscriptionPlan(subscription.plan)
+          setFreeMonthUsed(subscription.freeMonthUsed)
+          setHasActiveSubscription(
+            subscription.activeUntil !== null && new Date(subscription.activeUntil).getTime() > Date.now(),
+          )
         }
       } catch (subscriptionError) {
         if (isMounted) {
@@ -108,9 +134,13 @@ export default function BillingPage() {
       if (result.status === 'paid') {
         setPaymentStatus('paid')
         setMessage('Payment confirmed. Your subscription is active.')
-        const expiry = await getSubscriptionExpiry(userId)
-        setActiveUntil(expiry)
-        setHasActiveSubscription(expiry !== null && new Date(expiry).getTime() > Date.now())
+        const subscription = await getSubscriptionInfo(userId)
+        setActiveUntil(subscription.activeUntil)
+        setSubscriptionPlan(subscription.plan)
+        setFreeMonthUsed(subscription.freeMonthUsed)
+        setHasActiveSubscription(
+          subscription.activeUntil !== null && new Date(subscription.activeUntil).getTime() > Date.now(),
+        )
         return
       }
       if (result.status === 'failed') {
@@ -170,7 +200,7 @@ export default function BillingPage() {
             Authorization: `Bearer ${accessToken}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ email: checkoutEmail }),
+          body: JSON.stringify({ email: checkoutEmail, plan: selectedPlan }),
         })
         const result = await response.json() as PaymentStatusResponse
         if (result.paymentId) {
@@ -192,7 +222,7 @@ export default function BillingPage() {
           Authorization: `Bearer ${accessToken}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ phoneNumber }),
+        body: JSON.stringify({ phoneNumber, plan: selectedPlan }),
       })
       const result = await response.json() as PaymentStatusResponse & { message?: string }
 
@@ -204,6 +234,7 @@ export default function BillingPage() {
           setHasError(true)
           return
         }
+
         const missingSettingsMessage = result.missingSettings?.length
           ? ` Missing server settings: ${result.missingSettings.join(', ')}.`
           : ''
@@ -217,6 +248,32 @@ export default function BillingPage() {
       setHasError(true)
     } finally {
       setStartingPayment(false)
+    }
+  }
+
+  const startFreeMonth = async () => {
+    if (!accessToken) return
+    setStartingFreeMonth(true)
+    setMessage('')
+    setHasError(false)
+    try {
+      const response = await fetch('/api/payments/subscription/trial', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      })
+      const result = await response.json() as { activeUntil?: string; error?: string }
+      if (!response.ok) throw new Error(result.error || 'Could not start the free month.')
+      if (!result.activeUntil) throw new Error('The free month started, but its expiry date was not returned.')
+      setActiveUntil(result.activeUntil)
+      setSubscriptionPlan('starter')
+      setFreeMonthUsed(true)
+      setHasActiveSubscription(new Date(result.activeUntil).getTime() > Date.now())
+      setMessage('Your free Starter month is active. You can post unlimited listings until it expires.')
+    } catch (error) {
+      setMessage(getErrorMessage(error))
+      setHasError(true)
+    } finally {
+      setStartingFreeMonth(false)
     }
   }
 
@@ -254,21 +311,57 @@ export default function BillingPage() {
           <p className="mt-8 text-slate-600">Checking subscription...</p>
         ) : hasActiveSubscription ? (
           <div className="mt-8 border-t border-slate-200 pt-6">
-            <p className="font-semibold text-green-800">Your listing subscription is active.</p>
+            <p className="font-semibold text-green-800">
+              Your {subscriptionPlan === 'starter' ? 'Starter' : subscriptionPlan ? SUBSCRIPTION_PLAN_LABELS[subscriptionPlan] : 'listing'} access is active.
+            </p>
             <p className="mt-2 text-sm text-slate-600">Access through {activeUntil ? new Date(activeUntil).toLocaleDateString() : ''}.</p>
+            <p className="mt-2 text-sm text-slate-600">Post unlimited listings during your active month. Renewals are manual.</p>
             <Link href="/dashboard" className="mt-5 inline-block rounded-md bg-blue-700 px-5 py-3 font-semibold text-white hover:bg-blue-800">
               Continue to dashboard
             </Link>
           </div>
         ) : (
           <div className="mt-8 max-w-xl border-t border-slate-200 pt-6">
-            <div className="flex items-baseline justify-between gap-4">
-              <h2 className="text-lg font-semibold">One month of listing access</h2>
-              <p className="text-xl font-bold">KES {SUBSCRIPTION_PRICE_KES.toLocaleString()}</p>
-            </div>
-            <p className="mt-2 text-sm text-slate-600">Renew manually each month. Approved stall listings remain subject to review.</p>
+            {freeMonthUsed ? (
+              <>
+                <h2 className="text-lg font-semibold">Choose a monthly plan</h2>
+                <p className="mt-2 text-sm text-slate-600">Your free month has been used. Choose Pro or Premier to continue posting; payment is manual and never auto-renews.</p>
+                <fieldset className="mt-5 grid gap-3 sm:grid-cols-2">
+                  <legend className="sr-only">Choose a subscription plan</legend>
+                  {(['pro', 'premier'] as const).map((plan) => (
+                    <label key={plan} className={`cursor-pointer rounded-xl border p-4 ${selectedPlan === plan ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-100' : 'border-slate-200 bg-white'}`}>
+                      <input
+                        type="radio"
+                        name="subscription-plan"
+                        value={plan}
+                        checked={selectedPlan === plan}
+                        onChange={() => setSelectedPlan(plan)}
+                        disabled={startingPayment || checkingPayment || paymentStatus === 'pending'}
+                        className="sr-only"
+                      />
+                      <span className="block font-bold">{SUBSCRIPTION_PLAN_LABELS[plan]}</span>
+                      <span className="mt-1 block text-xl font-black">KES {SUBSCRIPTION_PLAN_PRICES[plan].toLocaleString()}<span className="text-sm font-medium text-slate-600"> / month</span></span>
+                      <span className="mt-2 block text-sm text-slate-600">Unlimited listings</span>
+                    </label>
+                  ))}
+                </fieldset>
+              </>
+            ) : (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-5">
+                <h2 className="text-lg font-semibold">Your first month is free</h2>
+                <p className="mt-2 text-sm text-slate-700">Start one month of Starter access with unlimited listings. When it ends, choose a paid plan only if you want to continue.</p>
+                <button
+                  type="button"
+                  onClick={() => void startFreeMonth()}
+                  disabled={startingFreeMonth}
+                  className="mt-4 rounded-md bg-emerald-700 px-5 py-3 font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {startingFreeMonth ? 'Starting free month...' : 'Start my free month'}
+                </button>
+              </div>
+            )}
 
-            <form onSubmit={handleSubscribe} className="mt-6 space-y-4">
+            {freeMonthUsed && <form onSubmit={handleSubscribe} className="mt-6 space-y-4">
               <fieldset className="space-y-3">
                 <legend className="mb-2 text-sm font-semibold">Choose a payment method</legend>
                 <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 bg-white p-4">
@@ -329,10 +422,11 @@ export default function BillingPage() {
                 {startingPayment
                   ? paymentGateway === 'mpesa' ? 'Starting M-Pesa...' : 'Opening secure checkout...'
                   : paymentGateway === 'mpesa'
-                    ? paymentStatus === 'failed' ? 'Send another M-Pesa prompt' : 'Pay with M-Pesa'
-                    : paymentStatus === 'failed' ? 'Try card / bank checkout again' : 'Continue to card / bank checkout'}
+                    ? paymentStatus === 'failed' ? 'Send another M-Pesa prompt' : `Pay KES ${SUBSCRIPTION_PLAN_PRICES[selectedPlan].toLocaleString()} with M-Pesa`
+                    : paymentStatus === 'failed' ? 'Try card / bank checkout again' : `Pay KES ${SUBSCRIPTION_PLAN_PRICES[selectedPlan].toLocaleString()} by card / bank`}
               </button>
             </form>
+            }
 
             {paymentId && paymentStatus === 'pending' && !checkingPayment && (
               <>

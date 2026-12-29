@@ -91,7 +91,7 @@ export default function PostStallPage() {
     event.preventDefault()
     if (!userId || !subscriptionActive) {
       setHasError(true)
-      setMessage('An active subscription and signed-in account are required to post.')
+      setMessage('Sign in and start your free month or choose a paid plan to post.')
       return
     }
     const mediaValidationError = getStallMediaValidationError(mediaFiles)
@@ -131,7 +131,7 @@ export default function PostStallPage() {
 
       if (error) {
         if (/row-level security|violates.*policy/i.test(error.message)) {
-          setMessage('An active subscription is required to post. Check your subscription status and try again.')
+          setMessage('Start your free month or choose a paid plan before posting.')
         } else if (/could not find.*owner_id.*schema cache/i.test(error.message)) {
           setMessage('The stalls table is missing owner_id. Run the landlord access migration in Supabase first.')
         } else {
@@ -192,7 +192,7 @@ export default function PostStallPage() {
         <div className="max-w-2xl">
           <p className="mb-2 text-sm font-semibold uppercase text-blue-700">Landlord listings</p>
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Post a commercial stall</h1>
-          <p className="mt-3 text-slate-600">Sign in and maintain an active KES 1,000 monthly subscription to submit listings for review.</p>
+          <p className="mt-3 text-slate-600">Sign in to start your first free month, then choose Pro or Premier if you want to continue posting.</p>
         </div>
 
         {checkingAccess ? (
@@ -206,7 +206,7 @@ export default function PostStallPage() {
           </div>
         ) : !subscriptionActive ? (
           <div className="mt-8 border-t border-slate-200 pt-6">
-            <p className="text-slate-700">Subscribe to submit stalls for review.</p>
+            <p className="text-slate-700">Start your free month or choose a paid plan to submit stalls for review.</p>
             {accessError && <p role="alert" className="mt-3 text-sm text-red-700">{accessError}</p>}
             <Link href="/dashboard/billing" className="mt-4 inline-block rounded-md bg-blue-700 px-5 py-3 font-semibold text-white hover:bg-blue-800">
               View subscription
