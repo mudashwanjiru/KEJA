@@ -8,6 +8,7 @@ import { getHomeServiceCategoryLabel, HOME_SERVICE_CATEGORIES } from '@/lib/home
 import { KENYA_COUNTIES } from '@/lib/kenyaLocations'
 import { addSignedPostMedia, PostMediaGallery, type PostMediaItem } from '@/lib/postMedia'
 import { supabase } from '@/lib/supabase'
+import PublicHeader from '@/lib/PublicHeader'
 
 interface Provider {
   id: string
@@ -103,21 +104,10 @@ export default function HomeServicesPage() {
 
   return (
     <main id="main-content" className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-4">
-          <Link href="/" className="text-xl font-bold text-blue-700">MTAA</Link>
-          <nav aria-label="Main navigation" className="flex flex-wrap items-center gap-4 text-sm">
-            <Link href="/homes" className="font-medium text-slate-600 hover:text-blue-700">Homes</Link>
-            <Link href="/jobs" className="font-medium text-slate-600 hover:text-blue-700">Property jobs</Link>
-            <Link href="/neighborhoods" className="font-medium text-slate-600 hover:text-blue-700">Neighborhoods</Link>
-            <Link href="/insights" className="font-medium text-slate-600 hover:text-blue-700">Market insights</Link>
-            <Link href="/" className="font-medium text-slate-600 hover:text-blue-700">Stalls</Link>
-            <Link href="/services/provider" className="rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white hover:bg-blue-800">Join as a provider</Link>
-          </nav>
-        </div>
-      </header>
+      <PublicHeader />
 
-      <section className="bg-emerald-950 px-5 py-14 text-white sm:py-18">
+      <section className="relative isolate overflow-hidden bg-emerald-950 px-5 py-14 text-white sm:py-18">
+        <div aria-hidden="true" className="absolute -right-20 -top-32 -z-10 size-96 rounded-full bg-lime-400/10 blur-3xl" />
         <div className="mx-auto max-w-7xl">
           <p className="text-sm font-bold uppercase tracking-[0.18em] text-emerald-200">Trusted local professionals</p>
           <h1 className="mt-2 text-4xl font-extrabold tracking-tight sm:text-5xl">Find help for your home</h1>

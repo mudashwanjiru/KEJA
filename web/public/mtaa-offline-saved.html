@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#064e3b">
+    <title>Saved homes offline | MTAA</title>
+    <style>
+      :root { color-scheme: light; font-family: system-ui, sans-serif; background: #f8fafc; color: #0f172a; }
+      body { margin: 0; }
+      header { background: #064e3b; color: white; padding: 1.5rem max(1rem, calc((100% - 72rem) / 2)); }
+      main { max-width: 72rem; margin: auto; padding: 1.5rem 1rem 5rem; }
+      .notice { color: #475569; font-size: .9rem; }
+      #listings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; margin-top: 1.5rem; }
+      article { background: white; border: 1px solid #e2e8f0; border-radius: 1rem; padding: 1.25rem; }
+      h1 { margin: 0; font-size: 1.5rem; }
+      h2 { margin: .4rem 0; font-size: 1.15rem; }
+      p { margin: .5rem 0; }
+      .price { color: #047857; font-weight: 700; }
+      .empty { border: 1px dashed #cbd5e1; border-radius: 1rem; padding: 2rem; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <header><h1>MTAA · Saved homes</h1></header>
+    <main>
+      <p class="notice">Offline copy saved on this device. Prices and availability may have changed since your last visit.</p>
+      <section id="listings" aria-live="polite"></section>
+    </main>
+    <script>
+      const container = document.getElementById('listings')
+      let userId = null
+      let properties = []
+      try {
+        userId = localStorage.getItem('mtaa-offline-saved-user-id')
+        properties = userId
+          ? JSON.parse(localStorage.getItem(`mtaa-offline-saved-properties:${userId}`) || '[]')
+          : []
+      } catch {
+        properties = []
+      }
+      if (!Array.isArray(properties) || properties.length === 0) {
+        const empty = document.createElement('p')
+        empty.className = 'empty'
+        empty.textContent = userId
+          ? 'No saved-home details are available offline yet. Visit Saved properties while online to store them on this device.'
+          : 'Sign in while online and open Saved properties to make your saved homes available offline on this device.'
+        container.append(empty)
+      } else {
+        for (const property of properties) {
+          if (!property || typeof property.title !== 'string' || typeof property.id !== 'string') continue
+          const article = document.createElement('article')
+          const location = document.createElement('p')
+          location.textContent = String(property.location_label || 'Location not listed')
+          const title = document.createElement('h2')
+          title.textContent = property.title
+          const price = document.createElement('p')
+          const amount = property.listing_type === 'sale' ? property.sale_price
+            : property.listing_type === 'short_stay' ? property.nightly_price : property.monthly_rent
+          price.className = 'price'
+          price.textContent = amount == null ? 'Price on request' : `KSh ${Number(amount).toLocaleString()}${property.listing_type === 'rent' ? ' / month' : property.listing_type === 'short_stay' ? ' / night' : ''}`
+          const details = document.createElement('p')
+          details.textContent = `${Number(property.bedrooms) || 0} bedrooms · ${Number(property.bathrooms) || 0} bathrooms`
+          const typeAndStatus = document.createElement('p')
+          typeAndStatus.textContent = `${String(property.property_type || 'Property').replaceAll('_', ' ')} · ${String(property.listing_status || 'Status unknown').replaceAll('_', ' ')}`
+          article.append(location, title, typeAndStatus, price, details)
+          if (property.available_date) {
+            const availability = document.createElement('p')
+            availability.textContent = `Available from ${new Date(`${property.available_date}T00:00:00`).toLocaleDateString()}`
+            article.append(availability)
+          }
+          container.append(article)
+        }
+      }
+    </script>
+  </body>
+</html>

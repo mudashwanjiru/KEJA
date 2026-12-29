@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
+import PublicHeader from '@/lib/PublicHeader'
 import { getSubscriptionErrorMessage } from '@/lib/subscription'
 import { getErrorMessage } from '@/lib/errors'
 import {
@@ -185,12 +186,7 @@ export default function PostStallPage() {
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-          <Link href="/" className="text-lg font-bold text-blue-700">StallSpace KE</Link>
-          <Link href="/" className="text-sm font-medium text-slate-700 hover:text-blue-700">Browse stalls</Link>
-        </div>
-      </header>
+      <PublicHeader />
 
       <section className="mx-auto max-w-5xl px-6 py-12">
         <div className="max-w-2xl">

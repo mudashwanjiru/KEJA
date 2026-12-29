@@ -3,8 +3,12 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #faf7ff;
+  --foreground: #17213d;
+  --mtaa-violet: #6d28d9;
+  --mtaa-fuchsia: #c02680;
+  --mtaa-coral: #e44762;
+  --mtaa-ink: #17213d;
   color-scheme: light;
 }
 
@@ -15,17 +19,119 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+body {
+  min-height: 100%;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), sans-serif;
+  font-feature-settings: "ss01" on;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+main[class~="bg-slate-50"] {
+  background-image:
+    radial-gradient(ellipse at 0% 0%, rgb(124 58 237 / 5%), transparent 32rem),
+    radial-gradient(ellipse at 100% 34%, rgb(236 72 153 / 4%), transparent 30rem);
+}
+
+.bg-slate-50 {
+  background-color: #faf7ff;
+}
+
+.bg-slate-100 {
+  background-color: #f3edff;
+}
+
+.border-slate-200 {
+  border-color: #e7def5;
+}
+
+.border-slate-300 {
+  border-color: #d8cbea;
+}
+
+.text-slate-900 {
+  color: #17213d;
+}
+
+.bg-emerald-50 {
+  background-color: #f3eaff;
+}
+
+.bg-emerald-100 {
+  background-color: #ead9ff;
+}
+
+.text-emerald-700 {
+  color: #7e22ce;
+}
+
+.text-emerald-800 {
+  color: #6d28d9;
+}
+
+.text-emerald-900 {
+  color: #4c1d95;
+}
+
+.bg-emerald-800 {
+  background-color: #6d28d9;
+  background-image: linear-gradient(120deg, #6425c5 0%, #a21caf 58%, #be185d 100%);
+}
+
+.bg-emerald-800:hover,
+.hover\:bg-emerald-900:hover {
+  background-color: #5420a7;
+  background-image: linear-gradient(120deg, #5420a7 0%, #86198f 58%, #9d174d 100%);
+}
+
+.bg-emerald-950 {
+  background-color: #17213d;
+  background-image: linear-gradient(125deg, #17213d 0%, #38205f 58%, #722452 100%);
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  border-color: #d8cbea;
+  border-radius: 0.85rem;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  border-color: #7c3aed;
+  outline: 2px solid #7c3aed;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgb(124 58 237 / 12%);
+}
+
+:where(article.rounded-xl.bg-white, article.rounded-2xl.bg-white, section.rounded-xl.bg-white, section.rounded-2xl.bg-white) {
+  border-color: #e7def5;
+  box-shadow: 0 12px 32px rgb(45 28 86 / 7%);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+@media (hover: hover) {
+  :where(article.rounded-xl.bg-white, article.rounded-2xl.bg-white, section.rounded-xl.bg-white, section.rounded-2xl.bg-white):hover {
+    border-color: #d6c0f7;
+    box-shadow: 0 18px 40px rgb(45 28 86 / 12%);
+    transform: translateY(-2px);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+::selection {
+  background: #e9d5ff;
+  color: #3b0764;
 }
 
 .keja-map-marker {
@@ -35,7 +141,7 @@ body {
   place-items: center;
   border: 2px solid #ffffff;
   border-radius: 9999px;
-  background: #047857;
+  background: linear-gradient(135deg, #6d28d9, #db2777);
   color: #ffffff;
   font-size: 12px;
   font-weight: 700;

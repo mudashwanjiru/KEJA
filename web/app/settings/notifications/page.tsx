@@ -1,9 +1,9 @@
 'use client'
 
-import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { getErrorMessage } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
+import PublicHeader from '@/lib/PublicHeader'
 
 const CONSENT_VERSION = 'keja-alerts-2026-11-v1'
 
@@ -148,7 +148,7 @@ export default function NotificationSettingsPage() {
   }
 
   return <main className="min-h-screen bg-slate-50 text-slate-900">
-    <header className="border-b border-slate-200 bg-white"><div className="mx-auto flex max-w-3xl items-center justify-between px-5 py-4"><Link href="/" className="font-bold text-emerald-900">MTAA</Link><Link href="/notifications" className="text-sm font-semibold text-emerald-800 hover:underline">Notifications</Link></div></header>
+    <PublicHeader />
     <section className="mx-auto max-w-3xl px-5 py-8">
       <h1 className="text-3xl font-extrabold">SMS & WhatsApp alerts</h1>
       <p className="mt-3 leading-7 text-slate-600">Verify that you control a Kenyan mobile number before opting in. MTAA sends account and listing notifications only to channels you select. Standard carrier charges may apply. You can turn alerts off here at any time.</p>

@@ -1,6 +1,5 @@
 'use client'
 
-import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { KENYA_COUNTIES } from '@/lib/kenyaLocations'
 import { getErrorMessage } from '@/lib/errors'
@@ -13,6 +12,7 @@ import {
   type PostMediaItem,
 } from '@/lib/postMedia'
 import { supabase } from '@/lib/supabase'
+import PublicHeader from '@/lib/PublicHeader'
 
 type JobStatus = 'pending' | 'open' | 'closed' | 'rejected'
 type ApplicationStatus = 'submitted' | 'reviewing' | 'shortlisted' | 'declined'
@@ -113,8 +113,8 @@ export default function PropertyJobsPage() {
     async function initialize() {
       try {
         const { data, error } = await supabase.auth.getUser()
-        if (error) throw error
-        const id = data.user?.id ?? null
+        if (error && !getErrorMessage(error).includes('Auth session missing!')) throw error
+        const id = error ? null : data.user?.id ?? null
         if (active) setUserId(id)
         if (id) {
           const { data: role, error: roleError } = await supabase.from('platform_user_roles').select('role').eq('user_id', id).eq('role', 'admin').maybeSingle()
@@ -234,12 +234,19 @@ export default function PropertyJobsPage() {
   const myApplications = applications.filter((application) => application.applicant_id === userId)
   const employerApplications = applications.filter((application) => jobs.some((job) => job.id === application.job_id && job.owner_id === userId))
 
-  return <main className="min-h-screen bg-slate-50 text-slate-900">
-    <header className="border-b border-slate-200 bg-white"><div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4"><Link href="/" className="text-xl font-bold text-blue-700">MTAA opportunities</Link><nav className="flex gap-4 text-sm"><Link href="/homes" className="text-slate-600 hover:text-blue-700">Properties</Link><Link href="/services" className="text-slate-600 hover:text-blue-700">Services</Link></nav></div></header>
-    <section className="mx-auto max-w-6xl px-5 py-9">
-      <h1 className="text-3xl font-extrabold">Property jobs & gigs</h1><p className="mt-2 text-sm text-slate-600">Find caretaker, maintenance, construction, moving, cleaning and property-agent opportunities. Applications are shared only with you and the listing owner.</p>
+  return <main id="main-content" className="min-h-screen bg-[#f7f8f5] text-slate-900">
+    <PublicHeader />
+    <section className="relative isolate overflow-hidden bg-emerald-950 px-5 py-12 text-white sm:py-16">
+      <div aria-hidden="true" className="absolute -right-20 -top-32 -z-10 size-96 rounded-full bg-lime-400/10 blur-3xl" />
+      <div className="mx-auto max-w-7xl">
+        <p className="text-sm font-bold uppercase tracking-[0.16em] text-lime-300">Work & opportunity</p>
+        <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-5xl">Property jobs & gigs</h1>
+        <p className="mt-3 max-w-3xl leading-7 text-emerald-100">Find caretaker, maintenance, construction, moving, cleaning and property-agent opportunities. Applications are shared only with you and the listing owner.</p>
+      </div>
+    </section>
+    <section className="mx-auto max-w-7xl px-5 py-8 sm:py-10">
       {message && <p role={hasError ? 'alert' : 'status'} className={`mt-4 rounded-lg p-3 text-sm ${hasError ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-800'}`}>{message}</p>}
-      <div className="mt-5 flex flex-wrap gap-3"><label className="text-sm font-medium">County<select value={county} onChange={(event) => setCounty(event.target.value)} className="ml-2 rounded-md border border-slate-300 bg-white px-3 py-2"><option value="">All counties</option>{KENYA_COUNTIES.map((value) => <option key={value}>{value}</option>)}</select></label><label className="text-sm font-medium">Role<select value={category} onChange={(event) => setCategory(event.target.value)} className="ml-2 rounded-md border border-slate-300 bg-white px-3 py-2"><option value="">All roles</option>{JOB_CATEGORIES.map((value) => <option key={value} value={value}>{value.replaceAll('_', ' ')}</option>)}</select></label></div>
+      <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2"><label className="text-sm font-semibold text-slate-700">County<select value={county} onChange={(event) => setCounty(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-3"><option value="">All counties</option>{KENYA_COUNTIES.map((value) => <option key={value}>{value}</option>)}</select></label><label className="text-sm font-semibold text-slate-700">Role<select value={category} onChange={(event) => setCategory(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-3"><option value="">All roles</option>{JOB_CATEGORIES.map((value) => <option key={value} value={value}>{value.replaceAll('_', ' ')}</option>)}</select></label></div>
       {loading ? <p className="py-10 text-center text-slate-600">Loading opportunities…</p> : jobs.filter((job) => job.status === 'open' || job.owner_id === userId || isAdmin).length === 0 ? <p className="mt-5 rounded-xl border border-slate-200 bg-white p-8 text-slate-600">No roles match yet.</p> : <div className="mt-5 grid gap-4 md:grid-cols-2">{jobs.filter((job) => job.status === 'open' || job.owner_id === userId || isAdmin).map((job) => <article key={job.id} className="rounded-xl border border-slate-200 bg-white p-5"><div className="flex justify-between gap-3"><div><p className="text-xs font-bold uppercase text-blue-700">{job.category.replaceAll('_', ' ')} · {job.employment_type.replaceAll('_', ' ')}</p><h2 className="mt-1 text-xl font-bold">{job.title}</h2></div><span className="text-xs font-semibold capitalize text-slate-500">{job.status}</span></div><p className="mt-2 text-sm text-slate-600">{job.town}, {job.county}</p><PostMediaGallery items={job.media} /><p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700">{job.description}</p><p className="mt-3 text-sm font-semibold text-slate-700">{job.pay_min || job.pay_max ? `KSh ${Number(job.pay_min ?? job.pay_max).toLocaleString()}${job.pay_max ? `–${Number(job.pay_max).toLocaleString()}` : '+'}` : 'Pay discussed with employer'}</p>{job.status === 'open' && userId && userId !== job.owner_id && <button type="button" onClick={() => setJobId(job.id)} className="mt-4 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white">Apply</button>}{(isAdmin || job.owner_id === userId) && <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3">{isAdmin && job.status === 'pending' && <button onClick={() => void updateJob(job, 'open')} className="rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white">Approve</button>}{isAdmin && job.status === 'pending' && <button onClick={() => void updateJob(job, 'rejected')} className="rounded-md bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white">Reject</button>}{job.owner_id === userId && job.status === 'open' && <button onClick={() => void updateJob(job, 'closed')} className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold">Close listing</button>}</div>}</article>)}</div>}
 
       {jobId && <form onSubmit={(event) => void apply(event)} className="mt-6 space-y-3 rounded-xl border border-blue-200 bg-blue-50 p-5"><div className="flex justify-between"><h2 className="text-lg font-bold">Apply for selected role</h2><button type="button" onClick={() => setJobId('')} aria-label="Close application" className="text-sm underline">Close</button></div><label className="block text-sm font-medium">Your name<input required minLength={2} maxLength={120} value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label><label className="block text-sm font-medium">Phone<input required type="tel" minLength={7} maxLength={32} value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label><label className="block text-sm font-medium">Why are you a good fit?<textarea required minLength={10} maxLength={2000} rows={4} value={applicationText} onChange={(event) => setApplicationText(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label><button disabled={saving} className="rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white disabled:opacity-50">Send application</button></form>}

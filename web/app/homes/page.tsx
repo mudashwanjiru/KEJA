@@ -3,11 +3,14 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '@/lib/supabase'
+import PublicHeader from '@/lib/PublicHeader'
 import { getErrorMessage } from '@/lib/errors'
 import { KENYA_COUNTIES } from '@/lib/kenyaLocations'
-import KejaMap from '@/lib/KejaMap'
+import KejaMap, { type KejaMapMarker, type KejaMapPoint } from '@/lib/KejaMap'
+import PropertySearchAreaPicker from '@/lib/PropertySearchAreaPicker'
 import { isListingStale } from '@/lib/listingFreshness'
 import { useKejaLanguage } from '@/lib/language'
+import { useLowDataMode } from '@/lib/LowDataMode'
 
 interface NearbyService {
   category: string
@@ -39,13 +42,15 @@ interface ResidentialProperty {
   size_sqm: number | null
   parking_spaces: number
   water_available: boolean
+  electricity_available: boolean
+  internet_available: boolean
+  pets_allowed: boolean
+  furnished: boolean
+  available_date: string | null
   location_label: string
   county: string | null
   town: string | null
   ward: string | null
-  latitude: number | null
-  longitude: number | null
-  mapApproximate?: boolean
   listing_status: string
   verification_status: string
   featured_until: string | null
@@ -94,6 +99,14 @@ function formatKes(amount: number): string {
   return `KSh ${new Intl.NumberFormat('en-KE').format(amount)}`
 }
 
+function summarizeNearbyServices(property: ResidentialProperty, categories: string[], radius: number, noListingsLabel: string, listedLabel: string): string {
+  const services = property.property_nearby_services
+    .filter((service) => categories.includes(service.category) && service.distance_m <= radius)
+    .sort((a, b) => a.distance_m - b.distance_m)
+  if (services.length === 0) return noListingsLabel
+  return `${services.length} ${listedLabel} · ${services.slice(0, 2).map((service) => service.name).join(', ')}`
+}
+
 function distanceMeters(fromLat: number, fromLon: number, toLat: number, toLon: number): number {
   const radians = (degrees: number) => degrees * Math.PI / 180
   const latitudeDelta = radians(toLat - fromLat)
@@ -103,9 +116,26 @@ function distanceMeters(fromLat: number, fromLon: number, toLat: number, toLon: 
   return Math.round(6_371_000 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine)))
 }
 
+function isPointInPolygon(point: KejaMapPoint, polygon: KejaMapPoint[]): boolean {
+  let inside = false
+  for (let index = 0, previous = polygon.length - 1; index < polygon.length; previous = index, index += 1) {
+    const currentPoint = polygon[index]
+    const previousPoint = polygon[previous]
+    const crossesLatitude = (currentPoint.latitude > point.latitude) !== (previousPoint.latitude > point.latitude)
+    const intersectionLongitude = (previousPoint.longitude - currentPoint.longitude)
+      * (point.latitude - currentPoint.latitude)
+      / (previousPoint.latitude - currentPoint.latitude)
+      + currentPoint.longitude
+    if (crossesLatitude && point.longitude < intersectionLongitude) inside = !inside
+  }
+  return inside
+}
+
 export default function HomesMarketplacePage() {
   const { t } = useKejaLanguage()
+  const { enabled: lowData } = useLowDataMode()
   const [properties, setProperties] = useState<ResidentialProperty[]>([])
+  const [mapPointsById, setMapPointsById] = useState<Map<string, PropertyMapPoint>>(new Map())
   const [loading, setLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState('')
   const [search, setSearch] = useState('')
@@ -114,10 +144,21 @@ export default function HomesMarketplacePage() {
   const [propertyType, setPropertyType] = useState('all')
   const [maxPrice, setMaxPrice] = useState('')
   const [minBedrooms, setMinBedrooms] = useState('')
+  const [availableBy, setAvailableBy] = useState('')
+  const [petsAllowed, setPetsAllowed] = useState(false)
+  const [furnishedOnly, setFurnishedOnly] = useState(false)
+  const [parkingRequired, setParkingRequired] = useState(false)
+  const [waterRequired, setWaterRequired] = useState(false)
+  const [electricityRequired, setElectricityRequired] = useState(false)
+  const [internetRequired, setInternetRequired] = useState(false)
+  const [sortOrder, setSortOrder] = useState<'featured' | 'newest' | 'price_asc' | 'price_desc'>('featured')
   const [serviceRadius, setServiceRadius] = useState(2000)
   const [selectedLocation, setSelectedLocation] = useState<{ latitude: number; longitude: number } | null>(null)
   const [selectedServiceCategory, setSelectedServiceCategory] = useState('all')
   const [presentation, setPresentation] = useState<'list' | 'map'>('list')
+  const [areaMapOpen, setAreaMapOpen] = useState(false)
+  const [searchArea, setSearchArea] = useState<KejaMapPoint[]>([])
+  const [draftArea, setDraftArea] = useState<KejaMapPoint[]>([])
   const [favorites, setFavorites] = useState<Set<string>>(new Set())
   const [comparison, setComparison] = useState<Set<string>>(new Set())
   const [userId, setUserId] = useState<string | null>(null)
@@ -137,11 +178,11 @@ export default function HomesMarketplacePage() {
 
         let listingsQuery = supabase.from('rental_properties').select(`
             id,created_at,title,listing_type,property_type,monthly_rent,sale_price,nightly_price,land_size_acres,commercial_use,bedrooms,bathrooms,
-            size_sqm,parking_spaces,water_available,location_label,county,town,ward,
+            size_sqm,parking_spaces,water_available,electricity_available,internet_available,pets_allowed,furnished,available_date,location_label,county,town,ward,
             listing_status,verification_status,featured_until,last_confirmed_at,
             rental_property_media(storage_path,media_type),
             property_nearby_services(category,name,distance_m),
-            rental_property_reviews(rating)
+            public_rental_property_reviews(rating)
           `).in('listing_status', ['available', 'available_soon', 'occupied']).eq('verification_status', 'verified')
         if (county) listingsQuery = listingsQuery.eq('county', county)
         const [{ data, error }, favoriteResult] = await Promise.all([
@@ -159,33 +200,37 @@ export default function HomesMarketplacePage() {
           return Number(bFeatured) - Number(aFeatured)
             || new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
         })
-        const { data: mapPoints, error: mapError } = await supabase.rpc('rental_property_map_points', {
-          property_ids: rows.map((property) => property.id),
-        })
-        if (mapError) throw mapError
-        const pointById = new Map<string, PropertyMapPoint>(
-          ((mapPoints ?? []) as PropertyMapPoint[]).map((point) => [point.property_id, point])
-        )
         const coverPaths = rows.map((property) =>
           property.rental_property_media.find((media) => media.media_type === 'image')?.storage_path
         ).filter((path): path is string => Boolean(path))
         const urls = new Map<string, string>()
         if (coverPaths.length) {
-          const { data: signedUrls, error: signedError } = await supabase.storage
-            .from('rental-property-media')
-            .createSignedUrls(coverPaths, 300)
-          if (signedError) throw signedError
-          for (const signed of signedUrls ?? []) {
-            if (signed.path && signed.signedUrl) urls.set(signed.path, signed.signedUrl)
+          if (lowData) {
+            const compressedPaths = coverPaths.slice(0, 36)
+            const signedUrls = await Promise.all(compressedPaths.map(async (path) => {
+              const { data: signed, error: signedError } = await supabase.storage
+                .from('rental-property-media')
+                .createSignedUrl(path, 300, {
+                  transform: { width: 640, height: 400, quality: 55, resize: 'cover' },
+                })
+              if (signedError) throw signedError
+              return { path, signedUrl: signed.signedUrl }
+            }))
+            for (const signed of signedUrls) urls.set(signed.path, signed.signedUrl)
+          } else {
+            const { data: signedUrls, error: signedError } = await supabase.storage
+              .from('rental-property-media')
+              .createSignedUrls(coverPaths, 300)
+            if (signedError) throw signedError
+            for (const signed of signedUrls ?? []) {
+              if (signed.path && signed.signedUrl) urls.set(signed.path, signed.signedUrl)
+            }
           }
         }
 
         if (active) {
           setProperties(rows.map((property) => ({
             ...property,
-            latitude: pointById.get(property.id)?.latitude ?? null,
-            longitude: pointById.get(property.id)?.longitude ?? null,
-            mapApproximate: pointById.get(property.id)?.is_approximate ?? true,
             coverUrl: property.rental_property_media.find((media) => media.media_type === 'image')
               ? urls.get(property.rental_property_media.find((media) => media.media_type === 'image')?.storage_path ?? '')
               : undefined,
@@ -214,7 +259,41 @@ export default function HomesMarketplacePage() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [county])
+  }, [county, lowData])
+
+  const needsMapPoints = presentation === 'map'
+    || selectedLocation !== null
+    || areaMapOpen
+    || searchArea.length >= 3
+
+  useEffect(() => {
+    let active = true
+    if (!needsMapPoints || properties.length === 0) {
+      return () => { active = false }
+    }
+
+    async function loadMapPoints() {
+      try {
+        const { data, error } = await supabase.rpc('rental_property_map_points', {
+          property_ids: properties.map((property) => property.id),
+        })
+        if (error) throw error
+        if (active) {
+          setMapPointsById(new Map(
+            ((data ?? []) as PropertyMapPoint[]).map((point) => [point.property_id, point])
+          ))
+        }
+      } catch (error) {
+        if (active) {
+          setActionMessage(getErrorMessage(error))
+          setMapPointsById(new Map())
+        }
+      }
+    }
+
+    void loadMapPoints()
+    return () => { active = false }
+  }, [properties, needsMapPoints])
 
   const parsed = useMemo(() => parseSearch(search), [search])
   const recommendedProperties = useMemo(() => {
@@ -256,6 +335,7 @@ export default function HomesMarketplacePage() {
     const matchesQuery = !search || queryText.includes(search.toLowerCase())
       || (parsed.location.length > 0 && matchesLocation)
     const requiredCategories = parsed.requiredCategories
+    const mapPoint = mapPointsById.get(property.id)
     return property.listing_type === listingType
       && (propertyType === 'all' || property.property_type === propertyType)
       && matchesQuery
@@ -263,11 +343,22 @@ export default function HomesMarketplacePage() {
       && (!county || (property.county ?? property.location_label).toLowerCase().includes(county.toLowerCase()))
       && (price !== null && price !== undefined)
       && (!selectedLocation
-        || (property.latitude !== null && property.longitude !== null
-          && distanceMeters(selectedLocation.latitude, selectedLocation.longitude, property.latitude, property.longitude) <= serviceRadius))
+        || (mapPoint !== undefined
+          && distanceMeters(selectedLocation.latitude, selectedLocation.longitude, mapPoint.latitude, mapPoint.longitude) <= serviceRadius))
+      && (searchArea.length < 3 || (mapPoint !== undefined && isPointInPolygon(mapPoint, searchArea)))
       && (!maxPrice || price <= Number(maxPrice))
       && (!parsed.budget || price <= parsed.budget)
       && (!minBedrooms || property.bedrooms >= Number(minBedrooms))
+      && (!availableBy || property.listing_status === 'available'
+        || (property.listing_status === 'available_soon'
+          && property.available_date !== null
+          && property.available_date <= availableBy))
+      && (!petsAllowed || property.pets_allowed)
+      && (!furnishedOnly || property.furnished)
+      && (!parkingRequired || property.parking_spaces > 0)
+      && (!waterRequired || property.water_available)
+      && (!electricityRequired || property.electricity_available)
+      && (!internetRequired || property.internet_available)
       && (parsed.bedrooms === null || property.bedrooms === parsed.bedrooms)
       && (!parsed.parking || property.parking_spaces > 0)
       && (!parsed.water || property.water_available)
@@ -277,7 +368,19 @@ export default function HomesMarketplacePage() {
       && requiredCategories.every((category) => property.property_nearby_services.some(
         (service) => service.category === category && service.distance_m <= Math.min(serviceRadius, parsed.radiusMeters)
       ))
-  }), [properties, listingType, propertyType, search, county, maxPrice, minBedrooms, serviceRadius, selectedServiceCategory, selectedLocation, parsed])
+  }), [properties, listingType, propertyType, search, county, maxPrice, minBedrooms, availableBy, petsAllowed, furnishedOnly, parkingRequired, waterRequired, electricityRequired, internetRequired, serviceRadius, selectedServiceCategory, selectedLocation, searchArea, mapPointsById, parsed])
+  const sortedProperties = useMemo(() => [...filteredProperties].sort((a, b) => {
+    if (sortOrder === 'newest') return new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    if (sortOrder === 'price_asc' || sortOrder === 'price_desc') {
+      const getPrice = (property: ResidentialProperty) => listingType === 'rent'
+        ? property.monthly_rent ?? Number.POSITIVE_INFINITY
+        : listingType === 'short_stay'
+          ? property.nightly_price ?? Number.POSITIVE_INFINITY
+          : property.sale_price ?? Number.POSITIVE_INFINITY
+      return (getPrice(a) - getPrice(b)) * (sortOrder === 'price_asc' ? 1 : -1)
+    }
+    return 0
+  }), [filteredProperties, listingType, sortOrder])
 
   const useCurrentLocation = () => {
     setActionMessage('')
@@ -369,39 +472,41 @@ export default function HomesMarketplacePage() {
   }
 
   const comparedProperties = properties.filter((property) => comparison.has(property.id))
-  const mapMarkers = useMemo(() => filteredProperties.flatMap((property) => (
-    property.latitude === null || property.longitude === null
-      ? []
-      : [{
+  const mapMarkers = useMemo(() => sortedProperties.flatMap((property) => {
+    const point = mapPointsById.get(property.id)
+    return point
+      ? [{
           id: property.id,
-          latitude: property.latitude,
-          longitude: property.longitude,
+          latitude: point.latitude,
+          longitude: point.longitude,
           label: `${property.title} · ${property.location_label}`,
           href: `/properties/${property.id}`,
         }]
-  )), [filteredProperties])
+      : []
+  }), [sortedProperties, mapPointsById])
+  const areaMarkers = useMemo<KejaMapMarker[]>(() => properties.flatMap((property) => {
+    const point = mapPointsById.get(property.id)
+    return point
+      ? [{
+          id: property.id,
+          latitude: point.latitude,
+          longitude: point.longitude,
+          label: `${property.title} · ${property.location_label}`,
+          href: `/properties/${property.id}`,
+        }]
+      : []
+  }), [properties, mapPointsById])
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
-          <Link href="/" className="text-lg font-bold text-blue-700">MTAA</Link>
-          <div className="flex flex-wrap items-center gap-4"><Link href="/bookings" className="text-sm font-semibold text-slate-600 hover:text-blue-700">Stay requests</Link><Link href="/tenant" className="text-sm font-semibold text-slate-600 hover:text-blue-700">Tenant portal</Link><Link href="/jobs" className="text-sm font-semibold text-slate-600 hover:text-blue-700">Property jobs</Link><Link href="/insights" className="text-sm font-semibold text-slate-600 hover:text-blue-700">Market insights</Link><Link href="/financing" className="text-sm font-semibold text-slate-600 hover:text-blue-700">Financing</Link><Link href="/neighborhoods" className="text-sm font-semibold text-slate-600 hover:text-blue-700">Neighborhoods</Link></div>
-          <nav aria-label="Main navigation" className="flex flex-wrap items-center gap-3 text-sm sm:gap-4">
-            <Link href="/community" className="text-slate-700 hover:text-blue-700">Community</Link>
-            <Link href="/services" className="text-slate-700 hover:text-blue-700">Home services</Link>
-            <Link href="/dashboard" className="text-slate-700 hover:text-blue-700">Sign in</Link>
-            <Link href="/landlord" className="font-semibold text-blue-700">List a home</Link>
-          </nav>
-        </div>
-      </header>
+      <PublicHeader />
 
-      <section id="main-content" tabIndex={-1} className="bg-blue-950 px-5 py-10 text-white sm:py-14">
+      <section id="main-content" tabIndex={-1} className="bg-emerald-950 px-5 py-10 text-white sm:py-14">
         <div className="mx-auto max-w-7xl">
-          <p className="text-sm font-semibold uppercase tracking-wide text-blue-200">{t('homes')}</p>
+          <p className="text-sm font-semibold uppercase tracking-wide text-lime-300">{t('homes')}</p>
           <h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">{t('homeSearchTitle')}</h1>
-          <p className="mt-2 max-w-2xl text-sm text-blue-100">{t('homeSearchDescription')} Try “2 bedroom in Ruiru under 25,000 near a hospital with parking and water”.</p>
-          <div className="mt-6 grid gap-3 rounded-xl bg-white p-3 text-slate-900 md:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto_auto]">
+          <p className="mt-2 max-w-2xl text-sm text-emerald-100">{t('homeSearchDescription')} Try “2 bedroom in Ruiru under 25,000 near a hospital with parking and water”.</p>
+          <div className="mt-6 grid gap-3 rounded-2xl bg-white p-3 text-slate-900 shadow-xl md:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto_auto]">
             <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('naturalSearch')} aria-label="Search residential properties" className="min-w-0 rounded-lg border border-slate-300 px-4 py-3" />
             <select value={county} onChange={(event) => setCounty(event.target.value)} aria-label={t('county')} className="rounded-lg border border-slate-300 bg-white px-3 py-3">
               <option value="">{t('allCounties')}</option>
@@ -429,6 +534,17 @@ export default function HomesMarketplacePage() {
             {selectedLocation && (
               <button type="button" onClick={() => setSelectedLocation(null)} className="underline underline-offset-2">
                 {t('clearLocation')}
+              </button>
+            )}
+            <button type="button" onClick={() => {
+              setDraftArea(searchArea)
+              setAreaMapOpen(true)
+            }} className="rounded-md bg-white px-3 py-1.5 font-semibold text-blue-900">
+              {searchArea.length >= 3 ? t('editMapArea') : t('drawSearchArea')}
+            </button>
+            {searchArea.length >= 3 && (
+              <button type="button" onClick={() => setSearchArea([])} className="underline underline-offset-2">
+                {t('clearDrawnArea')}
               </button>
             )}
             <label>
@@ -462,6 +578,26 @@ export default function HomesMarketplacePage() {
             <Link href="/saved-searches" className="text-sm font-semibold text-blue-100 underline underline-offset-2">{t('manageSavedSearches')}</Link>
             <Link href="/saved" className="text-sm font-semibold text-blue-100 underline underline-offset-2">{t('savedHomes')}</Link>
           </div>
+          <details className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm">
+            <summary className="cursor-pointer font-bold">{t('moreFilters')} <span className="ml-1 text-sm font-medium text-slate-500">({[availableBy !== '', petsAllowed, furnishedOnly, parkingRequired, waterRequired, electricityRequired, internetRequired].filter(Boolean).length} {t('selectedFilters')})</span></summary>
+            <div className="mt-4 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2 lg:grid-cols-3">
+              <label className="text-sm font-semibold text-slate-700">{t('availableBy')}
+                <input type="date" value={availableBy} min={currentTime ? new Date(currentTime).toISOString().slice(0, 10) : undefined} onChange={(event) => setAvailableBy(event.target.value)} className="mt-1.5 block w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal" />
+                <span className="mt-1 block text-xs font-normal text-slate-500">{t('availableDateHelp')}</span>
+              </label>
+              <fieldset className="sm:col-span-2 lg:col-span-2">
+                <legend className="text-sm font-semibold text-slate-700">{t('homeFeatures')}</legend>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm text-slate-700"><input type="checkbox" checked={petsAllowed} onChange={(event) => setPetsAllowed(event.target.checked)} className="size-4 accent-emerald-800" />{t('petsAllowed')}</label>
+                  <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm text-slate-700"><input type="checkbox" checked={furnishedOnly} onChange={(event) => setFurnishedOnly(event.target.checked)} className="size-4 accent-emerald-800" />{t('furnished')}</label>
+                  <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm text-slate-700"><input type="checkbox" checked={parkingRequired} onChange={(event) => setParkingRequired(event.target.checked)} className="size-4 accent-emerald-800" />{t('parking')}</label>
+                  <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm text-slate-700"><input type="checkbox" checked={waterRequired} onChange={(event) => setWaterRequired(event.target.checked)} className="size-4 accent-emerald-800" />{t('waterAvailable')}</label>
+                  <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm text-slate-700"><input type="checkbox" checked={electricityRequired} onChange={(event) => setElectricityRequired(event.target.checked)} className="size-4 accent-emerald-800" />{t('electricity')}</label>
+                  <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm text-slate-700"><input type="checkbox" checked={internetRequired} onChange={(event) => setInternetRequired(event.target.checked)} className="size-4 accent-emerald-800" />{t('internet')}</label>
+                </div>
+              </fieldset>
+            </div>
+          </details>
         </div>
       </section>
 
@@ -471,13 +607,24 @@ export default function HomesMarketplacePage() {
             <h2 className="text-xl font-bold">{t('residentialListings')} <span className="text-base font-medium text-slate-500">({filteredProperties.length})</span></h2>
             <p className="mt-1 text-sm text-slate-500">{t('approximatePinsNote')}</p>
           </div>
-          <div className="flex rounded-lg border border-slate-300 bg-white p-1 text-sm">
-            <button type="button" onClick={() => setPresentation('list')} aria-pressed={presentation === 'list'} className={`rounded-md px-3 py-1.5 ${presentation === 'list' ? 'bg-blue-700 text-white' : 'text-slate-700'}`}>{t('list')}</button>
-            <button type="button" onClick={() => setPresentation('map')} aria-pressed={presentation === 'map'} className={`rounded-md px-3 py-1.5 ${presentation === 'map' ? 'bg-blue-700 text-white' : 'text-slate-700'}`}>{t('map')}</button>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="text-sm font-semibold text-slate-700">{t('sort')}
+              <select value={sortOrder} onChange={(event) => setSortOrder(event.target.value as typeof sortOrder)} className="ml-2 rounded-lg border border-slate-300 bg-white px-3 py-2">
+                <option value="featured">{t('featuredFirst')}</option>
+                <option value="newest">{t('newest')}</option>
+                <option value="price_asc">{t('priceLowHigh')}</option>
+                <option value="price_desc">{t('priceHighLow')}</option>
+              </select>
+            </label>
+            <div className="flex rounded-lg border border-slate-300 bg-white p-1 text-sm">
+              <button type="button" onClick={() => setPresentation('list')} aria-pressed={presentation === 'list'} className={`rounded-md px-3 py-1.5 ${presentation === 'list' ? 'bg-emerald-800 text-white' : 'text-slate-700'}`}>{t('list')}</button>
+              <button type="button" onClick={() => setPresentation('map')} aria-pressed={presentation === 'map'} className={`rounded-md px-3 py-1.5 ${presentation === 'map' ? 'bg-emerald-800 text-white' : 'text-slate-700'}`}>{t('map')}</button>
+            </div>
           </div>
         </div>
 
         {actionMessage && <p role="status" aria-live="polite" className="mt-4 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">{actionMessage}</p>}
+        {searchArea.length >= 3 && <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">{t('searchAreaActive')}</p>}
         {errorMessage && <p role="alert" aria-live="assertive" className="mt-5 rounded-lg bg-red-50 p-4 text-sm text-red-800">{errorMessage}</p>}
         {recommendedProperties.length > 0 && (
           <section className="mt-6 rounded-xl border border-blue-100 bg-blue-50 p-5">
@@ -498,34 +645,62 @@ export default function HomesMarketplacePage() {
           </section>
         )}
         {loading ? <p role="status" aria-live="polite" className="py-12 text-center text-slate-600">Loading homes...</p>
-          : filteredProperties.length === 0 ? <p className="mt-6 rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-600">No homes match these filters yet. Try widening your search.</p>
+          : filteredProperties.length === 0 ? <div className="mt-6 rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+            <p aria-hidden="true" className="text-3xl">⌂</p>
+            <h3 className="mt-3 text-lg font-bold text-slate-900">{t('noHomesMatchTitle')}</h3>
+            <p className="mt-2 text-sm text-slate-600">{t('noHomesMatchHelp')}</p>
+            <button type="button" onClick={() => {
+              setSearch('')
+              setCounty('')
+              setListingType('rent')
+              setPropertyType('all')
+              setMaxPrice('')
+              setMinBedrooms('')
+              setAvailableBy('')
+              setPetsAllowed(false)
+              setFurnishedOnly(false)
+              setParkingRequired(false)
+              setWaterRequired(false)
+              setElectricityRequired(false)
+              setInternetRequired(false)
+              setSelectedLocation(null)
+              setSearchArea([])
+              setDraftArea([])
+              setSelectedServiceCategory('all')
+              setServiceRadius(2000)
+              setSortOrder('featured')
+            }} className="mt-5 rounded-lg bg-emerald-800 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-900">{t('clearAllFilters')}</button>
+          </div>
             : (
-              <div className={`mt-6 grid gap-6 ${presentation === 'map' ? 'lg:grid-cols-[minmax(0,1fr)_minmax(360px,0.9fr)]' : 'sm:grid-cols-2 xl:grid-cols-3'}`}>
-                <div className={`grid content-start gap-4 ${presentation === 'map' ? 'hidden sm:hidden lg:grid' : 'sm:grid-cols-1'}`}>
-                  {filteredProperties.map((property) => {
+              <div className={`mt-6 grid items-start gap-5 ${presentation === 'map' ? 'lg:grid-cols-[minmax(0,1fr)_minmax(360px,0.9fr)]' : 'sm:grid-cols-2 xl:grid-cols-3'}`}>
+                <div className={presentation === 'map' ? 'grid content-start gap-4' : 'contents'}>
+                  {sortedProperties.map((property) => {
                     const price = property.listing_type === 'rent' ? property.monthly_rent : property.listing_type === 'short_stay' ? property.nightly_price : property.sale_price
-                    const selectedDistance = selectedLocation && property.latitude !== null && property.longitude !== null
-                      ? distanceMeters(selectedLocation.latitude, selectedLocation.longitude, property.latitude, property.longitude)
+                    const mapPoint = mapPointsById.get(property.id)
+                    const selectedDistance = selectedLocation && mapPoint
+                      ? distanceMeters(selectedLocation.latitude, selectedLocation.longitude, mapPoint.latitude, mapPoint.longitude)
                       : null
                     const nearby = property.property_nearby_services
                       .filter((service) => service.distance_m <= serviceRadius)
                       .sort((a, b) => a.distance_m - b.distance_m)
                       .slice(0, 2)
                     return (
-                      <article key={property.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                      <article key={property.id} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-lg">
                         {property.coverUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={property.coverUrl} alt={property.title} className="h-48 w-full object-cover" />
-                        ) : <div className="flex h-40 items-center justify-center bg-slate-100 text-sm text-slate-500">Property photos coming soon</div>}
-                        <div className="p-4">
+                          <div className="relative aspect-[16/10] overflow-hidden bg-slate-100">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={property.coverUrl} alt={property.title} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" />
+                            <span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold capitalize text-slate-800 shadow-sm">{property.listing_status === 'available' ? 'Available' : property.listing_status.replaceAll('_', ' ')}</span>
+                            {currentTime !== null && property.featured_until && new Date(property.featured_until).getTime() > currentTime && <span className="absolute right-3 top-3 rounded-full bg-lime-300 px-3 py-1 text-xs font-bold text-emerald-950 shadow-sm">Featured</span>}
+                          </div>
+                        ) : <div className="relative flex aspect-[16/10] items-center justify-center bg-gradient-to-br from-emerald-50 via-white to-lime-100 text-sm font-medium text-slate-500">Photos coming soon<span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold capitalize text-slate-800 shadow-sm">{property.listing_status === 'available' ? 'Available' : property.listing_status.replaceAll('_', ' ')}</span></div>}
+                        <div className="p-5">
                           <div className="flex items-start justify-between gap-3">
                             <div>
-                              <p className="text-xs font-semibold uppercase text-blue-700">{property.property_type.replaceAll('_', ' ')}</p>
-                              <h3 className="mt-1 text-lg font-bold">{property.title}</h3>
-                              <p className={`mt-1 inline-block rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${property.listing_status === 'occupied' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-800'}`}>
-                                {property.listing_status === 'available' ? 'Vacant' : property.listing_status.replaceAll('_', ' ')}
-                              </p>
-                              <p className="mt-1 text-sm text-slate-600">📍 {property.location_label}</p>
+                              <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">{property.property_type.replaceAll('_', ' ')}</p>
+                              <h3 className="mt-1 text-lg font-bold leading-snug">{property.title}</h3>
+                              <p className="mt-2 text-sm text-slate-600">📍 {property.location_label}</p>
+                              {property.listing_status === 'available_soon' && property.available_date && <p className="mt-1 text-xs font-semibold text-emerald-800">{t('availableFrom')} {new Date(`${property.available_date}T00:00:00`).toLocaleDateString('en-KE')}</p>}
                               {selectedDistance !== null && (
                                 <p className="mt-1 text-xs text-slate-500">
                                   About {selectedDistance < 1000
@@ -533,11 +708,10 @@ export default function HomesMarketplacePage() {
                                     : `${(selectedDistance / 1000).toFixed(1)} km`} from your selected location
                                 </p>
                               )}
-                              {currentTime !== null && property.featured_until && new Date(property.featured_until).getTime() > currentTime && <p className="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Featured</p>}
                             </div>
-                            <button type="button" onClick={() => void toggleFavorite(property.id)} aria-pressed={favorites.has(property.id)} aria-label={favorites.has(property.id) ? 'Remove saved property' : 'Save property'} className="rounded-full border border-slate-200 px-3 py-1 text-lg text-rose-600 hover:bg-rose-50">{favorites.has(property.id) ? '♥' : '♡'}</button>
+                            <button type="button" onClick={() => void toggleFavorite(property.id)} aria-pressed={favorites.has(property.id)} aria-label={favorites.has(property.id) ? 'Remove saved property' : 'Save property'} className="grid size-10 shrink-0 place-items-center rounded-full border border-slate-200 text-xl text-rose-600 transition hover:border-rose-200 hover:bg-rose-50">{favorites.has(property.id) ? '♥' : '♡'}</button>
                           </div>
-                          <p className="mt-3 text-xl font-extrabold text-blue-700">{price === null ? 'Price on request' : formatKes(price)}{property.listing_type === 'rent' ? <span className="text-xs font-medium text-slate-500"> / month</span> : property.listing_type === 'short_stay' ? <span className="text-xs font-medium text-slate-500"> / night</span> : null}</p>
+                          <p className="mt-3 text-xl font-extrabold text-emerald-900">{price === null ? 'Price on request' : formatKes(price)}{property.listing_type === 'rent' ? <span className="text-xs font-medium text-slate-500"> / month</span> : property.listing_type === 'short_stay' ? <span className="text-xs font-medium text-slate-500"> / night</span> : null}</p>
                           {property.property_type === 'land' ? <p className="mt-2 text-sm text-slate-700">{property.land_size_acres ? `${property.land_size_acres} acres` : 'Land size not listed'}</p>
                             : property.property_type === 'commercial' ? <p className="mt-2 text-sm text-slate-700">{property.commercial_use || 'Commercial property'}</p>
                               : <p className="mt-2 text-sm text-slate-700">{property.bedrooms} beds · {property.bathrooms} baths · {property.size_sqm ? `${property.size_sqm} m²` : 'Size not listed'}</p>}
@@ -545,8 +719,8 @@ export default function HomesMarketplacePage() {
                           {isListingStale(property.last_confirmed_at) && <p className="mt-2 rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900">{t('staleAvailability')}</p>}
                           {nearby.length > 0 && <p className="mt-2 text-xs text-slate-600">{nearby.map((service) => `${service.name} ${service.distance_m < 1000 ? `${service.distance_m} m` : `${(service.distance_m / 1000).toFixed(1)} km`}`).join(' · ')}</p>}
                           <div className="mt-4 flex items-center justify-between gap-3">
-                            <Link href={`/properties/${property.id}`} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800">View property</Link>
-                            <label className="text-xs text-slate-600"><input type="checkbox" checked={comparison.has(property.id)} onChange={() => changeComparison(property.id)} className="mr-1 accent-blue-700" />Compare</label>
+                            <Link href={`/properties/${property.id}`} className="rounded-lg bg-emerald-800 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-900">View property</Link>
+                            <label className="text-xs text-slate-600"><input type="checkbox" checked={comparison.has(property.id)} onChange={() => changeComparison(property.id)} className="mr-1 accent-emerald-800" />Compare</label>
                             {property.verification_status === 'verified' && <span className="text-xs font-semibold text-emerald-700">✓ Verified</span>}
                           </div>
                         </div>
@@ -568,7 +742,7 @@ export default function HomesMarketplacePage() {
         {comparedProperties.length > 0 && (
           <section className="mt-10 overflow-x-auto rounded-xl border border-slate-200 bg-white p-5">
             <div className="flex items-center justify-between gap-4">
-              <h2 className="text-lg font-bold">Compare properties ({comparedProperties.length}/3)</h2>
+              <h2 className="text-lg font-bold">{t('comparingHomes')} ({comparedProperties.length}/3)</h2>
               <button type="button" onClick={() => { setComparison(new Set()); window.localStorage.removeItem('keja-property-comparison') }} className="text-sm font-semibold text-blue-700 hover:underline">Clear comparison</button>
             </div>
             <table className="mt-4 w-full min-w-[600px] text-left text-sm">
@@ -578,11 +752,24 @@ export default function HomesMarketplacePage() {
                 <tr><th className="p-2">Price</th>{comparedProperties.map((property) => <td key={property.id} className="p-2">{formatKes(property.listing_type === 'rent' ? property.monthly_rent ?? 0 : property.listing_type === 'short_stay' ? property.nightly_price ?? 0 : property.sale_price ?? 0)}{property.listing_type === 'short_stay' ? ' / night' : property.listing_type === 'rent' ? ' / month' : ''}</td>)}</tr>
                 <tr><th className="p-2">Bedrooms / baths</th>{comparedProperties.map((property) => <td key={property.id} className="p-2">{property.bedrooms} / {property.bathrooms}</td>)}</tr>
                 <tr><th className="p-2">Parking / water</th>{comparedProperties.map((property) => <td key={property.id} className="p-2">{property.parking_spaces} / {property.water_available ? 'Available' : 'Not listed'}</td>)}</tr>
+                <tr><th className="p-2">{t('nearbySchools')}</th>{comparedProperties.map((property) => <td key={property.id} className="p-2">{summarizeNearbyServices(property, ['school', 'university'], serviceRadius, t('noNearbyListings'), t('listed'))}</td>)}</tr>
+                <tr><th className="p-2">{t('nearbyShops')}</th>{comparedProperties.map((property) => <td key={property.id} className="p-2">{summarizeNearbyServices(property, ['shop', 'supermarket'], serviceRadius, t('noNearbyListings'), t('listed'))}</td>)}</tr>
+                <tr><th className="p-2">{t('nearbyTransport')}</th>{comparedProperties.map((property) => <td key={property.id} className="p-2">{summarizeNearbyServices(property, ['bus_stop', 'matatu_stage', 'railway_station'], serviceRadius, t('noNearbyListings'), t('listed'))}</td>)}</tr>
               </tbody>
             </table>
+            <p className="mt-3 text-xs text-slate-500">{t('areaCompareNote')}</p>
           </section>
         )}
       </section>
+      {areaMapOpen && (
+        <PropertySearchAreaPicker
+          markers={areaMarkers}
+          selectedArea={draftArea}
+          onAreaChange={setDraftArea}
+          onApply={() => setSearchArea(draftArea)}
+          onClose={() => setAreaMapOpen(false)}
+        />
+      )}
     </main>
   )
 }

@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { getErrorMessage } from '@/lib/errors'
+import PublicHeader from '@/lib/PublicHeader'
 import { supabase } from '@/lib/supabase'
 
 interface AssistantMessage {
@@ -132,7 +133,7 @@ export default function AssistantPage() {
   }
 
   return <main id="main-content" className="min-h-screen bg-[#f7f8f5] text-slate-900">
-    <header className="border-b border-slate-200 bg-white"><nav className="mx-auto flex max-w-4xl items-center justify-between px-5 py-4"><Link href="/" className="text-2xl font-black text-emerald-950">MTAA</Link><Link href="/search" className="text-sm font-bold text-emerald-800 hover:underline">Search MTAA</Link></nav></header>
+    <PublicHeader />
     <section className="mx-auto max-w-4xl px-5 py-9 sm:py-12">
       <p className="text-sm font-bold uppercase tracking-[0.16em] text-emerald-800">MTAA guide</p><h1 className="mt-2 text-3xl font-black sm:text-4xl">What do you need help finding?</h1>
       <p className="mt-3 max-w-3xl leading-7 text-slate-600">Use the offline guide or ask Google Gemini for general help with MTAA. Neither replaces professional, medical, legal or emergency advice, and AI answers may be inaccurate.</p>

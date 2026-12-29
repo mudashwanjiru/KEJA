@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { getErrorMessage } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
+import PublicHeader from '@/lib/PublicHeader'
 
 interface StayBooking {
   id: string
@@ -59,7 +60,7 @@ export default function MyBookingsPage() {
   }
 
   return <main className="min-h-screen bg-slate-50 text-slate-900">
-    <header className="border-b border-slate-200 bg-white"><div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4"><Link href="/homes" className="text-lg font-bold text-blue-700">MTAA stays</Link><Link href="/homes" className="text-sm font-semibold text-slate-600 hover:text-blue-700">Browse properties</Link></div></header>
+    <PublicHeader />
     <section className="mx-auto max-w-5xl px-5 py-8"><h1 className="text-3xl font-extrabold">My stay requests</h1><p className="mt-2 text-sm text-slate-600">Hosts confirm or decline requests. Confirm directly with the host any payment and cancellation terms; MTAA does not collect booking payments.</p>
       {message && <p role="status" className="mt-4 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">{message}</p>}
       {loading ? <p className="py-12 text-center text-slate-600">Loading booking requests…</p> : !userId ? <div className="mt-6 rounded-xl border border-slate-200 bg-white p-6"><p>Sign in to view your stay requests.</p><Link href="/dashboard" className="mt-3 inline-block font-semibold text-blue-700 underline">Sign in</Link></div>

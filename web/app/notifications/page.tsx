@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { getErrorMessage } from '@/lib/errors'
+import PublicHeader from '@/lib/PublicHeader'
 
 interface PlatformNotification {
   id: string
@@ -58,7 +59,7 @@ export default function NotificationsPage() {
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white"><div className="mx-auto flex max-w-4xl items-center justify-between px-5 py-4"><Link href="/homes" className="text-lg font-bold text-blue-700">MTAA</Link><nav className="flex gap-4 text-sm"><Link href="/settings/notifications" className="font-semibold text-blue-700 hover:underline">Alert settings</Link><Link href="/saved" className="font-medium text-slate-700 hover:text-blue-700">Saved properties</Link></nav></div></header>
+      <PublicHeader />
       <section className="mx-auto max-w-4xl px-5 py-8">
         <h1 className="text-3xl font-bold">Notifications</h1>
         {message && <p role="status" className="mt-5 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">{message}</p>}

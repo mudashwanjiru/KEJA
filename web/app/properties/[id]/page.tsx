@@ -7,6 +7,11 @@ import { getErrorMessage } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 import { isListingStale } from '@/lib/listingFreshness'
 import { useKejaLanguage } from '@/lib/language'
+import { useLowDataMode } from '@/lib/LowDataMode'
+import PublicHeader from '@/lib/PublicHeader'
+import PropertyMediaGallery from '@/lib/PropertyMediaGallery'
+import RentalViewingChecklist from '@/lib/RentalViewingChecklist'
+import { SITE_URL } from '@/lib/siteConfig'
 
 type MediaType = 'image' | 'video'
 
@@ -84,6 +89,7 @@ interface RentalProperty {
   available_date: string | null
   listing_status: string
   verification_status: string
+  owner_id?: string
   contact_phone: string | null
   tour_url: string | null
   area_livability_score: number | null
@@ -131,6 +137,11 @@ function formatKes(amount: number): string {
   return `KSh ${new Intl.NumberFormat('en-KE').format(amount)}`
 }
 
+function dateInputValue(date: Date): string {
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+  return localDate.toISOString().slice(0, 10)
+}
+
 function getWhatsAppUrl(phone: string): string {
   const digits = phone.replace(/\D/g, '')
   return `https://wa.me/${digits}`
@@ -138,14 +149,16 @@ function getWhatsAppUrl(phone: string): string {
 
 function RentalPropertyPageContent() {
   const { t } = useKejaLanguage()
+  const { enabled: lowData } = useLowDataMode()
   const params = useParams<{ id: string }>()
   const propertyId = params.id
   const [property, setProperty] = useState<RentalProperty | null>(null)
-  const [mapPoint, setMapPoint] = useState<PropertyMapPoint | null>(null)
+  const [mapPointResult, setMapPointResult] = useState<{ propertyId: string; point: PropertyMapPoint | null } | null>(null)
   const [liveServices, setLiveServices] = useState<NearbyService[]>([])
   const [nearbySource, setNearbySource] = useState('')
   const [nearbyError, setNearbyError] = useState('')
   const [nearbyLoading, setNearbyLoading] = useState(true)
+  const [showNearbyMap, setShowNearbyMap] = useState(false)
   const [loading, setLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState('')
   const [actionMessage, setActionMessage] = useState('')
@@ -163,6 +176,9 @@ function RentalPropertyPageContent() {
   const [reportReason, setReportReason] = useState('fake_listing')
   const [reportDetails, setReportDetails] = useState('')
   const [contactMessage, setContactMessage] = useState('')
+  const [offerRent, setOfferRent] = useState('')
+  const [offerMoveIn, setOfferMoveIn] = useState('')
+  const [offerMessage, setOfferMessage] = useState('')
   const [submittingAction, setSubmittingAction] = useState(false)
   const [radius, setRadius] = useState(2000)
   const [categoryFilter, setCategoryFilter] = useState('all')
@@ -172,6 +188,11 @@ function RentalPropertyPageContent() {
 
     async function loadProperty() {
       try {
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
+        if (sessionError) throw sessionError
+        const currentUserId = sessionData.session?.user.id ?? null
+        if (active) setUserId(currentUserId)
+
         const { data, error } = await supabase
           .from('rental_properties')
           .select(`
@@ -181,7 +202,7 @@ function RentalPropertyPageContent() {
             network_quality,security_features,gated_compound,pets_allowed,furnished,
             floor_label,amenities,building_name,unit_number,location_label,location_precision,available_date,
             listing_status,verification_status,contact_phone,tour_url,
-            area_livability_score,livability_updated_at,last_confirmed_at,
+            area_livability_score,livability_updated_at,last_confirmed_at,${currentUserId ? 'owner_id,' : ''}
             rental_property_media(id,storage_path,media_type,caption,position),
             property_nearby_services(id,name,category,distance_m)
           `)
@@ -196,39 +217,41 @@ function RentalPropertyPageContent() {
         }
 
         const row = data as unknown as RentalProperty
-        const { data: mapPoints, error: mapError } = await supabase.rpc('rental_property_map_points', {
-          property_ids: [propertyId],
-        })
-        if (mapError) throw mapError
-        if (active) setMapPoint((mapPoints as PropertyMapPoint[] | null)?.[0] ?? null)
-        try {
-          const nearbyResponse = await fetch(`/api/nearby?propertyId=${encodeURIComponent(propertyId)}&radius=${MAX_RADIUS_METERS}`)
-          const nearbyResult = await nearbyResponse.json() as NearbyPlacesResponse | { error?: string }
-          if (!nearbyResponse.ok) {
-            if (active) setNearbyError('error' in nearbyResult ? nearbyResult.error ?? 'Nearby data is currently unavailable.' : 'Nearby data is currently unavailable.')
-          } else if ('services' in nearbyResult && active) {
-            setLiveServices(nearbyResult.services)
-            setNearbySource(nearbyResult.attribution)
-          }
-        } catch (nearbyFetchError) {
-          if (active) setNearbyError(getErrorMessage(nearbyFetchError))
-        }
-        const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
-        if (sessionError) throw sessionError
-        const currentUserId = sessionData.session?.user.id ?? null
-        if (active) setUserId(currentUserId)
-
         const media = [...(row.rental_property_media ?? [])].sort((a, b) => a.position - b.position)
         const paths = media.map((item) => item.storage_path)
         const signedUrlByPath = new Map<string, string>()
 
         if (paths.length > 0) {
-          const { data: signedUrls, error: signedUrlError } = await supabase.storage
-            .from('rental-property-media')
-            .createSignedUrls(paths, 300)
-          if (signedUrlError) throw signedUrlError
-          for (const item of signedUrls ?? []) {
-            if (item.path && item.signedUrl) signedUrlByPath.set(item.path, item.signedUrl)
+          if (lowData) {
+            const imagePaths = media.filter((item) => item.media_type === 'image').map((item) => item.storage_path)
+            const compressedImages = await Promise.all(imagePaths.map(async (path) => {
+              const { data: signed, error: signedUrlError } = await supabase.storage
+                .from('rental-property-media')
+                .createSignedUrl(path, 300, {
+                  transform: { width: 1280, height: 800, quality: 60, resize: 'cover' },
+                })
+              if (signedUrlError) throw signedUrlError
+              return { path, signedUrl: signed.signedUrl }
+            }))
+            for (const item of compressedImages) signedUrlByPath.set(item.path, item.signedUrl)
+            const videoPaths = media.filter((item) => item.media_type === 'video').map((item) => item.storage_path)
+            if (videoPaths.length > 0) {
+              const { data: signedVideos, error: videoError } = await supabase.storage
+                .from('rental-property-media')
+                .createSignedUrls(videoPaths, 300)
+              if (videoError) throw videoError
+              for (const item of signedVideos ?? []) {
+                if (item.path && item.signedUrl) signedUrlByPath.set(item.path, item.signedUrl)
+              }
+            }
+          } else {
+            const { data: signedUrls, error: signedUrlError } = await supabase.storage
+              .from('rental-property-media')
+              .createSignedUrls(paths, 300)
+            if (signedUrlError) throw signedUrlError
+            for (const item of signedUrls ?? []) {
+              if (item.path && item.signedUrl) signedUrlByPath.set(item.path, item.signedUrl)
+            }
           }
         }
 
@@ -248,11 +271,11 @@ function RentalPropertyPageContent() {
           ? await Promise.all([
             supabase.from('rental_property_favorites')
               .select('property_id').eq('property_id', propertyId).eq('user_id', currentUserId).maybeSingle(),
-            supabase.from('rental_property_reviews')
-              .select('id,rating,body,created_at').eq('property_id', propertyId).eq('status', 'approved').order('created_at', { ascending: false }),
+            supabase.from('public_rental_property_reviews')
+              .select('id,rating,body,created_at').eq('property_id', propertyId).order('created_at', { ascending: false }),
           ])
-          : [null, await supabase.from('rental_property_reviews')
-            .select('id,rating,body,created_at').eq('property_id', propertyId).eq('status', 'approved').order('created_at', { ascending: false })] as const
+          : [null, await supabase.from('public_rental_property_reviews')
+            .select('id,rating,body,created_at').eq('property_id', propertyId).order('created_at', { ascending: false })] as const
         if (actionQueries[0]?.error) throw actionQueries[0].error
         if (actionQueries[1].error) throw actionQueries[1].error
         if (active) {
@@ -267,14 +290,61 @@ function RentalPropertyPageContent() {
       } finally {
         if (active) {
           setLoading(false)
-          setNearbyLoading(false)
         }
       }
     }
 
     void loadProperty()
     return () => { active = false }
-  }, [propertyId])
+  }, [propertyId, lowData])
+
+  useEffect(() => {
+    if (lowData && !showNearbyMap) return
+    let active = true
+    async function loadMapPoint() {
+      try {
+        const { data, error } = await supabase.rpc('rental_property_map_points', {
+          property_ids: [propertyId],
+        })
+        if (error) throw error
+        if (active) {
+          setMapPointResult({
+            propertyId,
+            point: (data as PropertyMapPoint[] | null)?.[0] ?? null,
+          })
+        }
+      } catch (error) {
+        if (active) setActionMessage(`Map location could not be loaded: ${getErrorMessage(error)}`)
+      }
+    }
+    void loadMapPoint()
+    return () => { active = false }
+  }, [propertyId, lowData, showNearbyMap])
+
+  useEffect(() => {
+    if (lowData && !showNearbyMap) return
+    let active = true
+    async function loadNearbyServices() {
+      try {
+        const response = await fetch(`/api/nearby?propertyId=${encodeURIComponent(propertyId)}&radius=${MAX_RADIUS_METERS}`)
+        const result = await response.json() as NearbyPlacesResponse | { error?: string }
+        if (!response.ok) {
+          if (active) setNearbyError('error' in result ? result.error ?? 'Nearby data is currently unavailable.' : 'Nearby data is currently unavailable.')
+        } else if ('services' in result && active) {
+          setLiveServices(result.services)
+          setNearbySource(result.attribution)
+        }
+      } catch (error) {
+        if (active) setNearbyError(getErrorMessage(error))
+      } finally {
+        if (active) setNearbyLoading(false)
+      }
+    }
+    void loadNearbyServices()
+    return () => { active = false }
+  }, [propertyId, lowData, showNearbyMap])
+
+  const mapPoint = mapPointResult?.propertyId === propertyId ? mapPointResult.point : null
 
   const visibleServices = useMemo(() => {
     if (!property) return []
@@ -337,6 +407,15 @@ function RentalPropertyPageContent() {
   const directionsUrl = mapPoint
     ? `https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=%3B${mapPoint.latitude}%2C${mapPoint.longitude}`
     : null
+  const listingPrice = property.listing_type === 'rent'
+    ? property.monthly_rent
+    : property.listing_type === 'short_stay' ? property.nightly_price : property.sale_price
+  const listingPriceLabel = listingPrice === null
+    ? 'Price on request'
+    : `${formatKes(listingPrice)}${property.listing_type === 'rent' ? ' / month' : property.listing_type === 'short_stay' ? ' / night' : ''}`
+  const shareUrl = new URL(`/properties/${property.id}`, SITE_URL).toString()
+  const shareText = `${property.title} · ${listingPriceLabel} · ${property.location_label} · ${shareUrl}`
+  const shareOnWhatsAppUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`
 
   const requireSignIn = () => {
     if (userId) return true
@@ -460,14 +539,41 @@ function RentalPropertyPageContent() {
     setSubmittingAction(false)
   }
 
+  const handleOffer = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!userId) {
+      setActionMessage('Sign in to send a rent offer.')
+      return
+    }
+    if (!offerMoveIn || offerMoveIn < dateInputValue(new Date())) {
+      setActionMessage('Choose today or a future move-in date.')
+      return
+    }
+    const proposedRent = Number(offerRent)
+    if (!Number.isFinite(proposedRent) || proposedRent <= 0) {
+      setActionMessage('Enter a proposed monthly rent greater than zero.')
+      return
+    }
+    setSubmittingAction(true)
+    setActionMessage('')
+    const { error } = await supabase.from('rental_property_offers').insert({
+      property_id: property.id,
+      tenant_id: userId,
+      proposed_rent: proposedRent,
+      desired_move_in: offerMoveIn,
+      message: offerMessage.trim(),
+    })
+    setActionMessage(error ? getErrorMessage(error) : 'Your non-binding rent offer was sent to the owner.')
+    if (!error) {
+      setOfferMessage('')
+      setOfferMoveIn('')
+    }
+    setSubmittingAction(false)
+  }
+
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
-          <Link href="/" className="text-lg font-bold text-blue-700">StallSpace KE</Link>
-          <Link href="/" className="text-sm font-medium text-slate-700 hover:text-blue-700">Marketplace</Link>
-        </div>
-      </header>
+      <PublicHeader />
 
       <div className="mx-auto max-w-6xl px-5 py-8">
         {actionMessage && <p role="status" aria-live="polite" className="mb-5 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">{actionMessage}</p>}
@@ -491,20 +597,8 @@ function RentalPropertyPageContent() {
               </div>
             </div>
 
-            {property.rental_property_media.length > 0 ? (
-              <div className="mt-6 grid gap-3 sm:grid-cols-2">
-                {property.rental_property_media.map((media) => media.signedUrl && (
-                  <div key={media.id} className="overflow-hidden rounded-xl bg-slate-200">
-                    {media.media_type === 'video' ? (
-                      <video src={media.signedUrl} controls preload="metadata" className="aspect-video w-full object-cover" />
-                    ) : (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={media.signedUrl} alt={media.caption ?? property.title} className="aspect-video w-full object-cover" />
-                    )}
-                    {media.caption && <p className="bg-white px-3 py-2 text-sm text-slate-600">{media.caption}</p>}
-                  </div>
-                ))}
-              </div>
+            {property.rental_property_media.some((media) => Boolean(media.signedUrl)) ? (
+              <PropertyMediaGallery media={property.rental_property_media} title={property.title} />
             ) : (
               <div className="mt-6 flex aspect-[16/8] items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white text-slate-500">
                 Photos and videos will appear here
@@ -550,7 +644,15 @@ function RentalPropertyPageContent() {
                 </label>
               </div>
 
-              {nearbyMapUrl && (
+              {lowData && !showNearbyMap && (
+                <button type="button" onClick={() => {
+                  setNearbyLoading(true)
+                  setShowNearbyMap(true)
+                }} className="mt-4 rounded-lg border border-emerald-700 px-3 py-2 text-sm font-semibold text-emerald-800">
+                  Load map and nearby places (uses extra data)
+                </button>
+              )}
+              {nearbyMapUrl && (!lowData || showNearbyMap) && (
                 <div className="mt-4 overflow-hidden rounded-lg border border-slate-200">
                   <iframe title={`Map near ${property.title}`} src={nearbyMapUrl} className="h-64 w-full border-0" loading="lazy" />
                   <p className="bg-slate-50 px-3 py-2 text-xs text-slate-600">
@@ -578,7 +680,9 @@ function RentalPropertyPageContent() {
 
               {visibleServices.length === 0 ? (
                 <p className="mt-5 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
-                  {nearbyLoading ? 'Searching mapped nearby places...' : `No nearby services were found within ${formatDistance(radius)}.`}
+                  {lowData && !showNearbyMap
+                    ? 'Nearby map search is paused to save data. Load the map when you want to search mapped places.'
+                    : nearbyLoading ? 'Searching mapped nearby places...' : `No nearby services were found within ${formatDistance(radius)}.`}
                 </p>
               ) : (
                 <ul className="mt-5 divide-y divide-slate-100">
@@ -593,6 +697,7 @@ function RentalPropertyPageContent() {
                   })}
                 </ul>
               )}
+              {showNearbyMap && !mapPoint && <p className="mt-3 text-xs text-slate-500">A map pin is not available for this property.</p>}
               {nearbyError && <p role="status" className="mt-3 text-xs text-amber-800">{nearbyError} Owner-provided service estimates remain available.</p>}
               <p className="mt-3 text-xs text-slate-500">
                 {nearbySource ? <><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="underline">{nearbySource}</a>. Mapped places can be incomplete or out of date; distances are straight-line estimates, not travel routes.</> : 'Mapped nearby places are sourced from OpenStreetMap and may be incomplete or out of date.'}
@@ -643,6 +748,9 @@ function RentalPropertyPageContent() {
                   <a href={waUrl} target="_blank" rel="noopener noreferrer" className="flex-1 rounded-lg bg-emerald-600 px-3 py-2.5 text-center text-sm font-semibold text-white hover:bg-emerald-700">WhatsApp</a>
                 </div>
               )}
+              <a href={shareOnWhatsAppUrl} target="_blank" rel="noopener noreferrer" className="mt-3 block w-full rounded-lg border border-emerald-700 px-3 py-2.5 text-center text-sm font-semibold text-emerald-800 hover:bg-emerald-50">
+                Share listing on WhatsApp
+              </a>
               <button type="button" onClick={() => void handleFavorite()} disabled={submittingAction} aria-pressed={isFavorite} className="mt-3 w-full rounded-lg border border-rose-200 px-3 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">
                 {isFavorite ? '♥ Saved to favourites' : '♡ Save property'}
               </button>
@@ -666,11 +774,36 @@ function RentalPropertyPageContent() {
               <button disabled={submittingAction} className="w-full rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Request viewing</button>
             </form>}
 
+            {property.listing_type === 'rent'
+            && ['available', 'available_soon'].includes(property.listing_status)
+            && property.verification_status === 'verified'
+            && property.owner_id !== userId
+            && (
+              <form onSubmit={(event) => void handleOffer(event)} className="space-y-3 rounded-xl border border-emerald-200 bg-white p-5">
+                <h2 className="text-lg font-bold">Make a rent offer</h2>
+                <p className="text-xs leading-5 text-slate-600">Send your proposed monthly rent and move-in date. Offers are non-binding; confirm terms directly with the owner.</p>
+                {!userId && <p className="text-sm text-slate-700">Sign in to submit an offer. <Link href="/dashboard" className="font-semibold text-blue-700 underline">Sign in</Link></p>}
+                <label className="block text-sm font-medium">Proposed monthly rent (KSh)
+                  <input type="number" min="1" step="1" required value={offerRent} onChange={(event) => setOfferRent(event.target.value)} placeholder={property.monthly_rent ? String(property.monthly_rent) : 'Enter an amount'} className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2" />
+                </label>
+                <label className="block text-sm font-medium">Preferred move-in date
+                  <input type="date" required min={dateInputValue(new Date())} value={offerMoveIn} onChange={(event) => setOfferMoveIn(event.target.value)} className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2" />
+                </label>
+                <label className="block text-sm font-medium">Note for the owner (optional)
+                  <textarea value={offerMessage} onChange={(event) => setOfferMessage(event.target.value)} maxLength={1000} rows={2} className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
+                </label>
+                <button disabled={submittingAction || !userId} className="w-full rounded-lg bg-emerald-800 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Send non-binding offer</button>
+                {userId && <Link href="/offers" className="block text-center text-sm font-semibold text-blue-700 underline">View your offers</Link>}
+              </form>
+            )}
+
             <form onSubmit={(event) => void handleMessage(event)} className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
               <h2 className="text-lg font-bold">Message the owner</h2>
               <textarea value={contactMessage} onChange={(event) => setContactMessage(event.target.value)} maxLength={4000} required rows={3} placeholder="Ask a question about this property..." className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
               <button disabled={submittingAction} className="w-full rounded-lg border border-blue-700 px-4 py-2.5 text-sm font-semibold text-blue-700 disabled:opacity-50">Send inquiry</button>
             </form>
+
+            {property.listing_type === 'rent' && <RentalViewingChecklist propertyId={property.id} />}
 
             <section className="rounded-xl border border-slate-200 bg-white p-5">
               <h2 className="text-lg font-bold">Utilities & security</h2>

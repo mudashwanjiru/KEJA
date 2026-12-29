@@ -16,6 +16,7 @@ import {
   type PostMediaItem,
 } from '@/lib/postMedia'
 import { supabase } from '@/lib/supabase'
+import PublicHeader from '@/lib/PublicHeader'
 
 interface ProviderProfile {
   id: string
@@ -228,15 +229,7 @@ export default function ServiceProviderWorkspace() {
 
   return (
     <main id="main-content" className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4">
-          <Link href="/services" className="text-xl font-bold text-blue-700">MTAA Services</Link>
-          <div className="flex gap-4 text-sm">
-            <Link href="/services" className="font-medium text-slate-600 hover:text-blue-700">Browse services</Link>
-            <Link href="/dashboard" className="font-medium text-slate-600 hover:text-blue-700">Account</Link>
-          </div>
-        </div>
-      </header>
+      <PublicHeader />
       <div className="mx-auto max-w-5xl px-5 py-9 sm:py-12">
         <p className="text-sm font-bold uppercase tracking-wider text-emerald-700">Provider workspace</p>
         <h1 className="mt-1 text-3xl font-extrabold sm:text-4xl">Your home-services profile</h1>

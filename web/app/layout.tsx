@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import { KejaLanguageProvider, LanguageControl } from "@/lib/language";
 import GoogleAnalyticsConsent from "@/lib/GoogleAnalyticsConsent";
+import { LowDataModeProvider } from "@/lib/LowDataMode";
+import OfflineSupport from "@/lib/OfflineSupport";
 import { SITE_URL } from "@/lib/siteConfig";
 import "./globals.css";
 
@@ -48,11 +50,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         <a className="skip-link" href="#main-content">Skip to main content</a>
         <KejaLanguageProvider>
-          {children}
-          <LanguageControl />
-          <Suspense fallback={null}>
-            <GoogleAnalyticsConsent />
-          </Suspense>
+          <LowDataModeProvider>
+            <OfflineSupport />
+            {children}
+            <LanguageControl />
+            <Suspense fallback={null}>
+              <GoogleAnalyticsConsent />
+            </Suspense>
+          </LowDataModeProvider>
         </KejaLanguageProvider>
       </body>
     </html>

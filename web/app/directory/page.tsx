@@ -17,6 +17,7 @@ import {
 } from '@/lib/postMedia'
 import { publicSupabase, supabase } from '@/lib/supabase'
 import { addCommerceCartItem, type CommerceDepartment, useCommerceCart } from '@/lib/commerceCart'
+import PublicHeader from '@/lib/PublicHeader'
 
 const DEPARTMENTS = [
   { value: 'marketplace', label: 'Shopping & household goods', icon: '▦', priceLabel: 'Price (KSh, optional)', unitLabel: 'Price unit', units: ['each', 'set', 'kg', 'litre', 'bag', ''] },
@@ -410,21 +411,10 @@ function DirectoryContent() {
 
   return (
     <main id="main-content" className="min-h-screen bg-[#f7f8f5] text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <nav aria-label="Main navigation" className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-4">
-          <Link href="/" className="text-2xl font-black tracking-tight text-emerald-950">MTAA</Link>
-          <div className="flex flex-wrap gap-2 text-sm font-semibold">
-            <Link href="/" className="rounded-lg px-3 py-2 text-slate-700 hover:bg-emerald-50">Home</Link>
-            <Link href="/search" className="rounded-lg px-3 py-2 text-slate-700 hover:bg-emerald-50">Search MTAA</Link>
-            <Link href="/dashboard/orders" className="rounded-lg px-3 py-2 text-slate-700 hover:bg-emerald-50">My orders & stays</Link>
-            <Link href="/dashboard/requests" className="rounded-lg px-3 py-2 text-slate-700 hover:bg-emerald-50">Department requests</Link>
-            <Link href="/dashboard/listings" className="rounded-lg px-3 py-2 text-slate-700 hover:bg-emerald-50">My listings</Link>
-            <Link href="/dashboard" className="rounded-lg bg-emerald-800 px-4 py-2 text-white hover:bg-emerald-900">My MTAA</Link>
-          </div>
-        </nav>
-      </header>
+      <PublicHeader />
 
-      <section className="bg-emerald-950 px-5 py-12 text-white sm:py-16">
+      <section className="relative isolate overflow-hidden bg-emerald-950 px-5 py-12 text-white sm:py-16">
+        <div aria-hidden="true" className="absolute -right-20 -top-32 -z-10 size-96 rounded-full bg-lime-400/10 blur-3xl" />
         <div className="mx-auto max-w-7xl">
           <p className="text-sm font-bold uppercase tracking-[0.16em] text-lime-300">Discover local Kenya</p>
           <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-5xl">More of everyday life, on MTAA.</h1>

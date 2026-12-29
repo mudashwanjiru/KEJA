@@ -182,7 +182,7 @@ export default function Home() {
       <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/95 shadow-sm backdrop-blur">
         <nav aria-label="Main navigation" className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-4">
           <Link href="/" className="flex items-center gap-2 text-2xl font-black tracking-tight text-emerald-950">
-            <span aria-hidden="true" className="grid size-9 place-items-center rounded-xl bg-emerald-800 text-lg text-white">M</span>
+            <span aria-hidden="true" className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-violet-700 via-fuchsia-700 to-rose-700 text-lg text-white shadow-lg shadow-fuchsia-900/20">M</span>
             MTAA
           </Link>
           <button

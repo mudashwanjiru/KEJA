@@ -9,6 +9,7 @@ import { getHomeServiceCategoryLabel } from '@/lib/homeServices'
 import { KENYA_COUNTIES } from '@/lib/kenyaLocations'
 import { addSignedPostMedia, PostMediaGallery, type PostMediaItem } from '@/lib/postMedia'
 import { supabase } from '@/lib/supabase'
+import PublicHeader from '@/lib/PublicHeader'
 
 interface Provider {
   id: string
@@ -214,12 +215,7 @@ function ServiceProviderDetail() {
 
   return (
     <main id="main-content" className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
-          <Link href="/services" className="text-xl font-bold text-blue-700">MTAA Services</Link>
-          <Link href="/services/provider" className="text-sm font-semibold text-slate-600 hover:text-blue-700">Provider workspace</Link>
-        </div>
-      </header>
+      <PublicHeader />
       <div className="mx-auto max-w-6xl px-5 py-8 sm:py-12">
         <Link href="/services" className="text-sm font-semibold text-blue-700 hover:underline">&larr; Browse providers</Link>
         {loading ? <p className="py-20 text-center text-slate-600">Loading provider profile…</p>

@@ -6,6 +6,7 @@ import { Suspense, useEffect, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { getErrorMessage } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
+import PublicHeader from '@/lib/PublicHeader'
 import { isListingStale } from '@/lib/listingFreshness'
 import { useKejaLanguage } from '@/lib/language'
 
@@ -180,15 +181,7 @@ function StallDetailContent() {
 
   return (
     <main id="main-content" className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4">
-          <Link href="/" className="text-lg font-bold text-blue-700">StallSpace KE</Link>
-          <div className="flex items-center gap-4 text-sm">
-            <Link href="/" className="font-medium text-slate-600 hover:text-blue-700">Browse spaces</Link>
-            <Link href="/landlord/stalls" className="font-medium text-slate-600 hover:text-blue-700">Landlord dashboard</Link>
-          </div>
-        </div>
-      </header>
+      <PublicHeader />
 
       <div className="mx-auto max-w-6xl px-5 py-8 sm:py-12">
         <Link href="/" className="text-sm font-semibold text-blue-700 hover:underline">&larr; Back to listings</Link>

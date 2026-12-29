@@ -1,10 +1,10 @@
 'use client'
 
-import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { KENYA_COUNTIES } from '@/lib/kenyaLocations'
 import { getErrorMessage } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
+import PublicHeader from '@/lib/PublicHeader'
 
 interface ListingSnapshot {
   county: string | null
@@ -81,7 +81,7 @@ export default function PropertyInsightsPage() {
   }, [listings])
 
   return <main className="min-h-screen bg-slate-50 text-slate-900">
-    <header className="border-b border-slate-200 bg-white"><div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4"><Link href="/" className="text-xl font-bold text-blue-700">MTAA insights</Link><nav className="flex gap-4 text-sm"><Link href="/homes" className="text-slate-600 hover:text-blue-700">Browse listings</Link><Link href="/financing" className="text-slate-600 hover:text-blue-700">Financing</Link></nav></div></header>
+    <PublicHeader />
     <section className="mx-auto max-w-6xl px-5 py-9"><h1 className="text-3xl font-extrabold">Property market snapshot</h1><p className="mt-3 max-w-4xl text-sm leading-6 text-slate-600">These comparisons summarize current, verified MTAA asking prices—not completed transactions, independent valuations, or investment advice. Listings may be incomplete, unrepresentative, or out of date. Use the sample size and contact professionals before making decisions.</p>
       <label className="mt-5 inline-block text-sm font-medium">County<select value={county} onChange={(event) => setCounty(event.target.value)} className="ml-2 rounded-md border border-slate-300 bg-white px-3 py-2"><option value="">All counties</option>{KENYA_COUNTIES.map((name) => <option key={name}>{name}</option>)}</select></label>
       {message && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{message}</p>}

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { getSubscriptionErrorMessage } from '@/lib/subscription'
 import { getErrorMessage } from '@/lib/errors'
+import PublicHeader from '@/lib/PublicHeader'
 
 const MAX_MEDIA_FILES = 5
 const MAX_MEDIA_SIZE_BYTES = 50 * 1024 * 1024
@@ -287,15 +288,7 @@ export default function CommunityPage() {
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-4">
-          <Link href="/" className="text-lg font-bold text-blue-700">StallSpace KE</Link>
-          <div className="flex items-center gap-4">
-            <Link href="/" className="text-sm font-medium text-slate-700 hover:text-blue-700">Marketplace</Link>
-            <Link href="/dashboard" className="text-sm font-medium text-slate-700 hover:text-blue-700">Dashboard</Link>
-          </div>
-        </div>
-      </header>
+      <PublicHeader />
 
       <section className="mx-auto max-w-4xl px-6 py-8">
         <div className="border-b border-slate-200 pb-5">

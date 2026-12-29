@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { getErrorMessage, getSchemaMismatchMessage } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
+import PublicHeader from '@/lib/PublicHeader'
 
 interface Tenancy {
   id: string
@@ -105,7 +106,7 @@ export default function TenantWorkspace() {
   }
 
   return <main className="min-h-screen bg-slate-50 text-slate-900">
-    <header className="border-b border-slate-200 bg-white"><div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4"><Link href="/" className="font-bold text-blue-700">MTAA tenant portal</Link><Link href="/homes" className="text-sm text-slate-600 hover:text-blue-700">Browse homes</Link></div></header>
+    <PublicHeader />
     <section className="mx-auto max-w-5xl space-y-6 px-5 py-8"><h1 className="text-3xl font-extrabold">Your tenancy & maintenance</h1><p className="text-sm text-slate-600">Your landlord must link your MTAA account to the tenancy before it appears here. Rent records on MTAA are informational only; no payments are processed.</p>{userId && <p className="rounded-lg bg-blue-50 p-3 text-xs text-blue-900">Your MTAA account ID to share with your landlord: <code className="select-all font-semibold">{userId}</code></p>}
       {message && <p role={hasError ? 'alert' : 'status'} className={`rounded-lg p-3 text-sm ${hasError ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-800'}`}>{message}</p>}
       {loading ? <p className="py-10 text-center text-slate-600">Loading tenant workspace…</p> : !userId ? <div className="rounded-xl border border-slate-200 bg-white p-6"><p>Sign in to access your tenant workspace.</p><Link href="/dashboard" className="mt-3 inline-block text-blue-700 underline">Sign in</Link></div>

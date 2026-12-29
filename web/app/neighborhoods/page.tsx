@@ -1,6 +1,5 @@
 'use client'
 
-import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { KENYA_COUNTIES } from '@/lib/kenyaLocations'
 import { getErrorMessage } from '@/lib/errors'
@@ -13,6 +12,7 @@ import {
   type PostMediaItem,
 } from '@/lib/postMedia'
 import { supabase } from '@/lib/supabase'
+import PublicHeader from '@/lib/PublicHeader'
 
 interface Place {
   id: string
@@ -262,7 +262,7 @@ export default function NeighborhoodGuidePage() {
   const visiblePlaces = places.filter((place) => !townFilter || `${place.town} ${place.area}`.toLowerCase().includes(townFilter.toLowerCase()))
 
   return <main className="min-h-screen bg-slate-50 text-slate-900">
-    <header className="border-b border-slate-200 bg-white"><div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4"><Link href="/" className="text-xl font-bold text-blue-700">MTAA neighborhoods</Link><nav className="flex gap-4 text-sm"><Link href="/homes" className="text-slate-600 hover:text-blue-700">Homes</Link><Link href="/services" className="text-slate-600 hover:text-blue-700">Services</Link></nav></div></header>
+    <PublicHeader />
     <section className="mx-auto max-w-6xl px-5 py-9"><h1 className="text-3xl font-extrabold">Neighborhood guide</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">Explore community places, essential services, transport, schools, health facilities and recreation. Information is community-submitted and should be confirmed directly; MTAA does not guarantee availability or quality.</p>
       {message && <p role={hasError ? 'alert' : 'status'} className={`mt-4 rounded-lg p-3 text-sm ${hasError ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-800'}`}>{message}</p>}
       <div className="mt-5 grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-3"><label className="text-sm font-medium">County<select value={county} onChange={(event) => setCounty(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2"><option value="">All counties</option>{KENYA_COUNTIES.map((value) => <option key={value}>{value}</option>)}</select></label><label className="text-sm font-medium">Category<select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2"><option value="">All categories</option>{PLACE_CATEGORIES.map((value) => <option key={value} value={value}>{value.replaceAll('_', ' ')}</option>)}</select></label><label className="text-sm font-medium">Town or area<input value={townFilter} onChange={(event) => setTownFilter(event.target.value)} placeholder="Search nearby places" className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" /></label></div>

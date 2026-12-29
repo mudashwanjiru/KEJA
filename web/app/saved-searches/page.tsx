@@ -1,9 +1,9 @@
 'use client'
 
-import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { getErrorMessage } from '@/lib/errors'
+import PublicHeader from '@/lib/PublicHeader'
 
 interface SavedSearch {
   id: string
@@ -57,12 +57,7 @@ export default function SavedSearchesPage() {
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-5 py-4">
-          <Link href="/homes" className="text-lg font-bold text-blue-700">StallSpace KE</Link>
-          <Link href="/saved" className="text-sm font-medium text-slate-700 hover:text-blue-700">Saved homes</Link>
-        </div>
-      </header>
+      <PublicHeader />
       <section className="mx-auto max-w-4xl px-5 py-8">
         <h1 className="text-3xl font-bold">Saved searches</h1>
         <p className="mt-2 text-sm text-slate-600">Get an in-app notification when a newly verified property matches your location, price, bedrooms, listing type, and selected nearby-service filters.</p>

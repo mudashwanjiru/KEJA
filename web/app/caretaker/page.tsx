@@ -199,7 +199,7 @@ export default function CaretakerDashboard() {
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white"><div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4"><Link href="/homes" className="text-lg font-bold text-blue-700">StallSpace KE</Link><Link href="/landlord" className="text-sm font-medium text-slate-700 hover:text-blue-700">Owner dashboard</Link></div></header>
+      <header className="border-b border-slate-200 bg-white"><div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4"><Link href="/homes" className="text-lg font-black tracking-tight text-emerald-950">MTAA</Link><Link href="/landlord" className="text-sm font-medium text-slate-700 hover:text-blue-700">Owner dashboard</Link></div></header>
       <section className="mx-auto max-w-6xl space-y-8 px-5 py-8">
         <div><p className="text-sm font-semibold uppercase text-blue-700">Assigned properties only</p><h1 className="mt-1 text-3xl font-bold">Caretaker dashboard</h1><p className="mt-2 text-sm text-slate-600">Manage availability, respond to viewings and report maintenance. Owner financial records are not available in this workspace.</p></div>
         {message && <p role={hasError ? 'alert' : 'status'} className={`rounded-lg p-3 text-sm ${hasError ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-800'}`}>{message}</p>}

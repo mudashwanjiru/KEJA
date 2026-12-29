@@ -59,6 +59,8 @@ Run these migrations in order in the Supabase SQL Editor:
 35. `supabase/migrations/20261217000100_admin_service_health.sql`
 36. `supabase/migrations/20261217000200_full_platform_observability.sql`
 37. `supabase/migrations/20261217000300_admin_alert_attempt_tracking.sql`
+38. `supabase/migrations/20261218000100_public_property_reviews_view.sql`
+39. `supabase/migrations/20261218000200_rental_property_offers.sql`
 
 If the app reports that a database column or function is missing, the Supabase project has not been upgraded to the app's schema. Apply any pending migrations above in order in the Supabase SQL Editor, then reload the app. Do not apply only the newest migration when earlier migrations are still pending.
 
@@ -99,6 +101,12 @@ The workflow notifications migration creates in-app alerts for job applications 
 Directory owners can review, edit, and remove their listings at `/dashboard/listings`. Editing a public listing returns it to moderation; it will not silently republish changed business details.
 
 The shared language selector supports English and Kiswahili and persists the selection. Core discovery flows now include Kiswahili translations for homepage stall search, residential search, listing details, maps, and report forms. Other pages and some detailed notices still need translation review. Twilio SMS/WhatsApp delivery is implemented but requires server credentials, a verified sender, an approved WhatsApp template, a scheduled dispatcher, and user opt-in before messages can be sent.
+
+## Home search sharing, offers, and offline use
+
+Property pages can share a canonical listing link through WhatsApp. Signed-in renters can submit non-binding monthly-rent and move-in proposals; owners review and accept or decline them at `/offers`. Apply the rental-offer migration above before enabling offer submissions. Public home search can draw a map area and filters listings using privacy-rounded map pins.
+
+The shared navigation includes a device-persistent low-data preference. It requests smaller transformed property images and defers map data until a map is opened; map tiles and nearby-map data still require a network connection. Saved-home details are copied to local storage for offline reading, scoped to the signed-in user on that device. The service worker only provides an offline fallback for `/saved`; it does not cache Supabase responses, authentication data, or property media. Offline prices and availability may be stale.
 
 ## Google Gemini Assistant
 

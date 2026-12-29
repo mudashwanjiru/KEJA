@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { clearCommerceCart, setCommerceCartQuantity, useCommerceCart } from '@/lib/commerceCart'
 import { getErrorMessage } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
+import PublicHeader from '@/lib/PublicHeader'
 
 interface ApiResponse {
   error?: string
@@ -130,12 +131,7 @@ export default function CartPage() {
 
   return (
     <main id="main-content" className="min-h-screen bg-[#f7f8f5] text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <nav aria-label="Main navigation" className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4">
-          <Link href="/" className="text-2xl font-black tracking-tight text-emerald-950">MTAA</Link>
-          <Link href="/directory" className="text-sm font-bold text-emerald-800 hover:underline">Continue shopping</Link>
-        </nav>
-      </header>
+      <PublicHeader />
       <section className="mx-auto max-w-5xl px-5 py-9 sm:py-12">
         <p className="text-sm font-bold uppercase tracking-[0.16em] text-emerald-800">{orderLabel}</p>
         <h1 className="mt-2 text-3xl font-black sm:text-4xl">Your cart</h1>

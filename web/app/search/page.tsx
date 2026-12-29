@@ -7,6 +7,7 @@ import { getErrorMessage } from '@/lib/errors'
 import { getHomeServiceCategoryLabel } from '@/lib/homeServices'
 import { KENYA_COUNTIES } from '@/lib/kenyaLocations'
 import { supabase } from '@/lib/supabase'
+import PublicHeader from '@/lib/PublicHeader'
 
 type Department = 'property' | 'space' | 'service' | 'job' | 'directory'
 type DepartmentFilter = 'all' | Department
@@ -291,20 +292,10 @@ function SearchContent() {
 
   return (
     <main id="main-content" className="min-h-screen bg-[#f7f8f5] text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <nav aria-label="Main navigation" className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-4">
-          <Link href="/" className="text-2xl font-black tracking-tight text-emerald-950">MTAA</Link>
-          <div className="flex flex-wrap gap-2 text-sm font-semibold">
-            <Link href="/" className="rounded-lg px-3 py-2 text-slate-700 hover:bg-emerald-50">Home</Link>
-            <Link href="/homes" className="rounded-lg px-3 py-2 text-slate-700 hover:bg-emerald-50">Homes</Link>
-            <Link href="/services" className="rounded-lg px-3 py-2 text-slate-700 hover:bg-emerald-50">Services</Link>
-            <Link href="/jobs" className="rounded-lg px-3 py-2 text-slate-700 hover:bg-emerald-50">Jobs</Link>
-            <Link href="/dashboard" className="rounded-lg bg-emerald-800 px-4 py-2 text-white hover:bg-emerald-900">My MTAA</Link>
-          </div>
-        </nav>
-      </header>
+      <PublicHeader />
 
-      <section className="bg-emerald-950 px-5 py-12 text-white sm:py-16">
+      <section className="relative isolate overflow-hidden bg-emerald-950 px-5 py-12 text-white sm:py-16">
+        <div aria-hidden="true" className="absolute -right-20 -top-32 -z-10 size-96 rounded-full bg-lime-400/10 blur-3xl" />
         <div className="mx-auto max-w-7xl">
           <p className="text-sm font-bold uppercase tracking-[0.16em] text-lime-300">One search, across MTAA</p>
           <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-5xl">Find what you need in Kenya.</h1>

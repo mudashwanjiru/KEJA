@@ -1,10 +1,10 @@
 'use client'
 
-import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { KENYA_COUNTIES } from '@/lib/kenyaLocations'
 import { getErrorMessage } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
+import PublicHeader from '@/lib/PublicHeader'
 
 interface FinancePartner {
   id: string
@@ -122,7 +122,7 @@ export default function FinancingDirectoryPage() {
   )
 
   return <main className="min-h-screen bg-slate-50 text-slate-900">
-    <header className="border-b border-slate-200 bg-white"><div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4"><Link href="/" className="text-xl font-bold text-blue-700">MTAA</Link><nav className="flex gap-4 text-sm"><Link href="/homes" className="text-slate-600 hover:text-blue-700">Properties</Link><Link href="/services" className="text-slate-600 hover:text-blue-700">Services</Link></nav></div></header>
+    <PublicHeader />
     <section className="mx-auto max-w-6xl px-5 py-9">
       <p className="text-sm font-bold uppercase tracking-wide text-blue-700">Lender directory</p><h1 className="mt-1 text-3xl font-extrabold">Explore financing contacts</h1>
       <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-600">Connect with listed lenders directly to ask about their products and eligibility. MTAA does not provide financial advice, assess applications, endorse loan terms, or guarantee approval. Independently verify all terms and regulatory status before sharing information or applying.</p>
